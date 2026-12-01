@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.27.2](https://github.com/devopsgroupeu/openprime-app/compare/v1.27.1...v1.27.2) (2026-12-01)
+
+### 🏗️ Build System
+
+* **image:** supply chain gates, UID 1000 and pinned base images (OP-191) ([#119](https://github.com/devopsgroupeu/openprime-app/issues/119)) ([e9d6236](https://github.com/devopsgroupeu/openprime-app/commit/e9d6236e7802567ffce91b9431f592d7fc9dde9e))
+
 ## [1.27.1](https://github.com/devopsgroupeu/openprime-app/compare/v1.27.0...v1.27.1) (2026-12-01)
 
 ### 🐛 Bug Fixes
