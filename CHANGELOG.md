@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.27.1](https://github.com/devopsgroupeu/openprime-app/compare/v1.27.0...v1.27.1) (2026-12-01)
+
+### 🐛 Bug Fixes
+
+* **deps:** bump react-router to 7.18.7 (CVE-2026-139995, CVE-2026-139996) ([#121](https://github.com/devopsgroupeu/openprime-app/issues/121)) ([c60be4e](https://github.com/devopsgroupeu/openprime-app/commit/c60be4ee26e08731c8d578a200a47b4aedea603b))
+
+## [1.27.0](https://github.com/devopsgroupeu/openprime-app/compare/v1.26.14...v1.27.0) (2026-11-27)
+
+### 🚀 Features
+
+* **onboarding:** guided setup from sign-up to a running environment (OP-283, OP-284) ([#120](https://github.com/devopsgroupeu/openprime-app/issues/120)) ([a2ba859](https://github.com/devopsgroupeu/openprime-app/commit/a2ba859a8ade4100b9b971fafe88ee1481a0898e))
+
+## [1.26.14](https://github.com/devopsgroupeu/openprime-app/compare/v1.26.13...v1.26.14) (2026-11-23)
+
+### 🏗️ Build System
+
+* **deps:** bump nginx from `713fc2e` to `fed7e14` ([#108](https://github.com/devopsgroupeu/openprime-app/issues/108)) ([d17662b](https://github.com/devopsgroupeu/openprime-app/commit/d17662b97dacd8b439abf570636de9e9d7f16105))
+* **deps:** bump node ([#107](https://github.com/devopsgroupeu/openprime-app/issues/107)) ([8618c75](https://github.com/devopsgroupeu/openprime-app/commit/8618c7539670c1356f7f6e2c4676348f0680eca2))
+
 ## [1.26.13](https://github.com/devopsgroupeu/openprime-app/compare/v1.26.12...v1.26.13) (2026-11-17)
 
 ### 🐛 Bug Fixes
