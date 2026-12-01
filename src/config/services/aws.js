@@ -251,12 +251,6 @@ export const awsServices = {
         description: "AMI type for node group",
         defaultValue: "BOTTLEROCKET_ARM_64",
         options: [
-          { value: "AL2_x86_64", label: "Amazon Linux 2 (x86_64)" },
-          {
-            value: "AL2_x86_64_GPU",
-            label: "Amazon Linux 2 GPU (x86_64)",
-          },
-          { value: "AL2_ARM_64", label: "Amazon Linux 2 (ARM64)" },
           {
             value: "BOTTLEROCKET_ARM_64",
             label: "Bottlerocket (ARM64)",
@@ -336,7 +330,7 @@ export const awsServices = {
         name: "networkPolicyEnabled",
         displayName: "Enable baseline NetworkPolicies",
         description:
-          "Restrict ingress to the cert-manager, external-dns, ingress-nginx and monitoring namespaces. Off by default: it changes how traffic reaches your cluster and is best enabled once the cluster is running.",
+          "Restrict ingress to the cert-manager, external-dns and monitoring namespaces. Off by default: it changes how traffic reaches your cluster and is best enabled once the cluster is running.",
         defaultValue: false,
       },
       karpenterEnabled: {
