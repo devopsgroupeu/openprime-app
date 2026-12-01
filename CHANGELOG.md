@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.27.4](https://github.com/devopsgroupeu/openprime-app/compare/v1.27.3...v1.27.4) (2026-12-01)
+
+### 🏗️ Build System
+
+* **deps:** bump the docker group across 1 directory with 2 updates ([#122](https://github.com/devopsgroupeu/openprime-app/issues/122)) ([05db511](https://github.com/devopsgroupeu/openprime-app/commit/05db5116306e22e53a69860100ecc04bb2c86162))
+
 ## [1.27.3](https://github.com/devopsgroupeu/openprime-app/compare/v1.27.2...v1.27.3) (2026-12-01)
 
 ### 🐛 Bug Fixes
