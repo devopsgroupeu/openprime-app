@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.27.3](https://github.com/devopsgroupeu/openprime-app/compare/v1.27.2...v1.27.3) (2026-12-01)
+
+### 🐛 Bug Fixes
+
+* **wizard:** sync the Helm chart catalog with the updated templates (OP-267) ([#113](https://github.com/devopsgroupeu/openprime-app/issues/113)) ([3ad95f3](https://github.com/devopsgroupeu/openprime-app/commit/3ad95f3323667886b199681f1020d1d7a12b6243))
+
 ## [1.27.2](https://github.com/devopsgroupeu/openprime-app/compare/v1.27.1...v1.27.2) (2026-12-01)
 
 ### 🏗️ Build System
