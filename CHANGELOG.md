@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.27.1](https://github.com/devopsgroupeu/openprime-app/compare/v1.27.0...v1.27.1) (2026-12-01)
+
+### 🐛 Bug Fixes
+
+* **deps:** bump react-router to 7.18.7 (CVE-2026-139995, CVE-2026-139996) ([#121](https://github.com/devopsgroupeu/openprime-app/issues/121)) ([c60be4e](https://github.com/devopsgroupeu/openprime-app/commit/c60be4ee26e08731c8d578a200a47b4aedea603b))
+
 ## [1.27.0](https://github.com/devopsgroupeu/openprime-app/compare/v1.26.14...v1.27.0) (2026-11-27)
 
 ### 🚀 Features
