@@ -21,9 +21,11 @@ FROM nginx:1.31.8-alpine@sha256:713fc2ebfd92e8217db451477182ee91944b123d2b1ee9fd
 
 # Alpine security fixes the pinned base digest does not carry yet. Remove this
 # step once Dependabot bumps the nginx digest to a rebuild that includes them.
-#   libxml2: CVE-2026-86144, fixed in 2.13.9-r3
+#   libxml2: CVE-2026-86144, fixed in 2.13.9-r3; CVE-2026-11979 and
+#            CVE-2026-86138..86143, fixed in 2.13.9-r5
 #   libxslt: CVE-2026-9947, CVE-2026-87636, CVE-2026-125350, fixed in 1.1.43-r4
-RUN apk upgrade --no-cache libxml2 libxslt
+#   libcrypto3/libssl3: CVE-2026-124709, fixed in 3.5.9-r2
+RUN apk upgrade --no-cache libxml2 libxslt libcrypto3 libssl3
 
 # Non-root user with a fixed UID/GID 1000, matching runAsUser/fsGroup in the
 # chart (H97). The image's own "nginx" user (uid 101) is left in place but unused.
