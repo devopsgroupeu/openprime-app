@@ -251,12 +251,6 @@ export const awsServices = {
         description: "AMI type for node group",
         defaultValue: "BOTTLEROCKET_ARM_64",
         options: [
-          { value: "AL2_x86_64", label: "Amazon Linux 2 (x86_64)" },
-          {
-            value: "AL2_x86_64_GPU",
-            label: "Amazon Linux 2 GPU (x86_64)",
-          },
-          { value: "AL2_ARM_64", label: "Amazon Linux 2 (ARM64)" },
           {
             value: "BOTTLEROCKET_ARM_64",
             label: "Bottlerocket (ARM64)",
