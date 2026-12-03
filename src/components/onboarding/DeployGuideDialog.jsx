@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
@@ -74,12 +75,15 @@ const Section = ({ number, title, children }) => (
   </li>
 );
 
+// `onCloseAutoFocus`: where the focus goes when it closes (the step row that
+// opened it); by default, to the opener.
 const DeployGuideDialog = ({
   isOpen,
   repoUrl,
   rememberedAwsKey,
   onClose,
   onDone,
+  onCloseAutoFocus,
 }) => {
   const [line, setLine] = useState("");
   const [argoKey, setArgoKey] = useState(null);
@@ -92,6 +96,7 @@ const DeployGuideDialog = ({
   const aws =
     parseConnectLine(line) || (line.trim() ? null : rememberedAwsKey || null);
   const askForLine = !rememberedAwsKey || pasting;
+  const wrongLine = Boolean(line.trim() && !aws);
   const pages = githubPages(repoUrl);
 
   // Closed means forgotten: the line carries the AWS secret.
@@ -147,6 +152,7 @@ const DeployGuideDialog = ({
         size="lg"
         className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0"
         onInteractOutside={(event) => event.preventDefault()}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader className="border-b p-4 pr-12">
           <DialogTitle className="flex items-center gap-2">
@@ -245,12 +251,16 @@ const DeployGuideDialog = ({
                     onChange={(event) => setLine(event.target.value)}
                     placeholder="openprime:123456789012:AKIA..."
                     className="font-mono"
+                    aria-invalid={wrongLine || undefined}
+                    aria-describedby={
+                      wrongLine ? "deploy-guide-line-error" : undefined
+                    }
                   />
-                  {line.trim() && !aws && (
-                    <p className="text-sm text-destructive">
+                  {wrongLine && (
+                    <FieldError id="deploy-guide-line-error">
                       That is not the line the command prints. Copy the whole
                       line that starts with openprime:
-                    </p>
+                    </FieldError>
                   )}
                   <p className="text-xs text-muted-foreground">
                     Lost it?{" "}

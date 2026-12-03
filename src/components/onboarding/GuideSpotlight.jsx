@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 // Rings the element marked data-guide={target} (Langdock's highlight). While
 // `showing`, a card next to it says what to do there: the point's title and
 // text, Close, and Next (or Got it on the last point). Only the card takes
-// pointer events, so the page stays usable; a click elsewhere, Escape or
-// Close end it.
+// pointer events, so the page stays usable; a click or a tap elsewhere, the
+// focus leaving the card and the element, Escape or Close end it. A modal
+// dialog over the element (the push confirm) ends it and drops the ring.
 //
 // The element can move (scrolling, a growing form) or appear later (a page
 // loading after the click that started the highlight), so its position is
@@ -28,6 +29,16 @@ const unschedule = (id) =>
 
 const findTarget = (target) =>
   document.querySelector(`[data-guide="${target}"]`);
+
+// The open modal dialogs (Radix dialog, alert dialog, sheet). One that does
+// not hold the element covers it; the AWS dialog's own points are inside it.
+const MODALS = ["dialog-content", "alert-dialog-content", "sheet-content"]
+  .map((slot) => `[data-slot="${slot}"][data-state="open"]`)
+  .join(", ");
+const underModal = (element) =>
+  [...document.querySelectorAll(MODALS)].some(
+    (modal) => !element || !modal.contains(element),
+  );
 
 const reducedMotion = () =>
   Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
@@ -119,24 +130,39 @@ const GuideSpotlight = ({
 }) => {
   const [rect, setRect] = useState(null);
   const [late, setLate] = useState(false);
+  // The card has been up in this highlight (see cardShown).
+  const [kept, setKept] = useState(false);
+  // A modal dialog covers the element.
+  const [covered, setCovered] = useState(false);
   const [height, setHeight] = useState(160);
   const card = useRef(null);
   const primary = useRef(null);
   const scrolledTo = useRef(null);
+  // The card took the focus: from then on, focus leaving it ends it.
+  const armed = useRef(false);
   const id = useId();
 
   useEffect(() => {
     if (!target) {
       setRect(null);
+      setCovered(false);
       onFound?.(false);
       return undefined;
     }
     let frame;
     let last = null;
+    let lastCovered = null;
     const tick = () => {
       const element = findTarget(target);
       const box = element?.getBoundingClientRect();
-      const visible = Boolean(box && box.width > 0 && box.height > 0);
+      const blocked = underModal(element);
+      if (blocked !== lastCovered) {
+        lastCovered = blocked;
+        setCovered(blocked);
+      }
+      const visible = Boolean(
+        !blocked && box && box.width > 0 && box.height > 0,
+      );
       const radius = visible
         ? parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0
         : 0;
@@ -188,7 +214,16 @@ const GuideSpotlight = ({
     });
   }, [showing, target, rect]);
 
-  const cardShown = Boolean(showing && (rect || anchorless || late));
+  // Once up, the card stays up until the highlight ends: Next to a point
+  // whose element has not turned up yet moves the card off its ring instead
+  // of taking it (and the focus in it) away.
+  const cardShown = Boolean(showing && (rect || anchorless || late || kept));
+  useEffect(() => setKept(cardShown), [cardShown]);
+
+  // A modal dialog opened over the element (Push to git's confirm) ends it.
+  useEffect(() => {
+    if (showing && covered) onClose?.(false);
+  }, [showing, covered, onClose]);
 
   // The focus goes into the card when it opens (its primary button, so Enter
   // moves on); ending it gives the focus back to where it started
@@ -204,34 +239,67 @@ const GuideSpotlight = ({
         '[role="dialog"][data-state="closed"]',
       );
       if (closing && Date.now() < until) frame = schedule(focus);
-      else primary.current?.focus({ preventScroll: true });
+      else {
+        primary.current?.focus({ preventScroll: true });
+        armed.current = true;
+      }
     };
     focus();
-    return () => unschedule(frame);
+    return () => {
+      unschedule(frame);
+      armed.current = false;
+    };
   }, [cardShown]);
 
   useEffect(() => {
     if (!showing) return undefined;
     const onKey = (event) => {
-      // An open menu or select closes first.
-      if (event.key === "Escape" && !event.defaultPrevented) onClose?.(true);
+      // An open menu or select closes first, and an Escape that ends an IME
+      // composition is the input's.
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.isComposing) return;
+      // From the ringed field the focus stays where the user types.
+      const element = target ? findTarget(target) : null;
+      onClose?.(!element?.contains(event.target));
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [showing, onClose]);
+  }, [showing, target, onClose]);
 
   // A click elsewhere ends it; one on the element itself (typing into the
-  // field it rings) does not.
+  // field it rings) does not. A touch may turn into a scroll, so only a tap
+  // (its click) ends it there, as in Radix's popovers and menus. The focus
+  // leaving the card and the element (Tab, Shift+Tab) ends it too.
   useEffect(() => {
     if (!cardShown) return undefined;
+    const outside = (node) =>
+      !card.current?.contains(node) &&
+      !(target && findTarget(target)?.contains(node));
+    const onClick = (event) => {
+      if (outside(event.target)) onClose?.(false);
+    };
     const onDown = (event) => {
-      const node = event.target;
-      if (card.current?.contains(node)) return;
-      if (target && findTarget(target)?.contains(node)) return;
-      onClose?.(false);
+      document.removeEventListener("click", onClick, true);
+      if (!outside(event.target)) return;
+      if (event.pointerType === "touch" || event.pointerType === "pen") {
+        document.addEventListener("click", onClick, {
+          capture: true,
+          once: true,
+        });
+      } else {
+        onClose?.(false);
+      }
+    };
+    const onFocus = (event) => {
+      if (armed.current && outside(event.target)) onClose?.(false);
     };
     document.addEventListener("pointerdown", onDown, true);
-    return () => document.removeEventListener("pointerdown", onDown, true);
+    document.addEventListener("focusin", onFocus);
+    return () => {
+      document.removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("focusin", onFocus);
+    };
   }, [cardShown, target, onClose]);
 
   useLayoutEffect(() => {
@@ -271,20 +339,28 @@ const GuideSpotlight = ({
           className="motion-enter fixed z-[66] flex flex-col gap-1 rounded-xl border bg-popover p-4 text-sm text-popover-foreground shadow-lg"
           style={place}
         >
-          <p className="flex items-start gap-1.5 pr-7 font-semibold">
-            {done ? (
-              <span role="img" aria-label="Done" className="mt-0.5 shrink-0">
-                <CircleCheck className="size-4 text-primary" aria-hidden />
-              </span>
+          {/* Next changes the point in the same card, where the focus
+              stays: the new point is read out from here. */}
+          <div
+            aria-live="polite"
+            aria-atomic="true"
+            className="flex flex-col gap-1"
+          >
+            <p className="flex items-start gap-1.5 pr-7 font-semibold">
+              {done ? (
+                <span role="img" aria-label="Done" className="mt-0.5 shrink-0">
+                  <CircleCheck className="size-4 text-primary" aria-hidden />
+                </span>
+              ) : null}
+              <span id={`${id}-title`}>{title}</span>
+            </p>
+            <p id={`${id}-text`} className="text-muted-foreground">
+              {text}
+            </p>
+            {note ? (
+              <p className="text-xs text-muted-foreground">{note}</p>
             ) : null}
-            <span id={`${id}-title`}>{title}</span>
-          </p>
-          <p id={`${id}-text`} className="text-muted-foreground">
-            {text}
-          </p>
-          {note ? (
-            <p className="text-xs text-muted-foreground">{note}</p>
-          ) : null}
+          </div>
           <div className="mt-2 flex items-center justify-end gap-2">
             {action ? (
               <Button asChild variant="secondary" size="sm" className="mr-auto">

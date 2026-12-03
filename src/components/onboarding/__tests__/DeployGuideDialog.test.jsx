@@ -129,9 +129,11 @@ describe("DeployGuideDialog", () => {
       target: { value: "AKIAIOSFODNN7EXAMPLE" },
     });
 
-    expect(
-      screen.getByText(/That is not the line the command prints/),
-    ).toBeInTheDocument();
+    const error = screen.getByRole("alert");
+    expect(error).toHaveTextContent(/That is not the line the command prints/);
+    const field = screen.getByLabelText(/Paste the line the AWS command/);
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveAccessibleDescription(error.textContent);
   });
 
   it("creates the read-only Argo CD key and fills its secret", async () => {

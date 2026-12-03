@@ -15,10 +15,10 @@ const WizardStepContent = ({
   showErrors,
   validationErrors,
   basicErrors,
+  gaps = [],
   onEditStep,
   focusHeading,
   isEditMode,
-  savedBucket,
   onDefaultCredential,
   sshKeys,
 }) => {
@@ -29,9 +29,8 @@ const WizardStepContent = ({
           newEnv={newEnv}
           setNewEnv={setNewEnv}
           isEditMode={isEditMode}
-          savedBucket={savedBucket}
           onDefaultCredential={onDefaultCredential}
-          validationErrors={showErrors ? basicErrors : []}
+          validationErrors={showErrors ? [...basicErrors, ...gaps] : []}
           sshKeys={sshKeys}
         />
       );

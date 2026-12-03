@@ -120,7 +120,7 @@ describe("SettingsPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("checks the account form before it saves", async () => {
+  it("checks a changed email before it saves", async () => {
     const puts = { profile: [], preferences: [] };
     server.use(
       http.put("*/users/me/profile", async ({ request }) => {
@@ -138,35 +138,62 @@ describe("SettingsPage", () => {
     expect(email).toHaveAttribute("type", "email");
     expect(email).toHaveAttribute("autocomplete", "email");
     fireEvent.change(email, { target: { value: "not-an-email" } });
-    fireEvent.change(screen.getByLabelText(/First Name/i), {
-      target: { value: " " },
-    });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    const firstName = screen.getByLabelText(/First Name/i);
-    expect(firstName).toHaveAttribute("aria-invalid", "true");
-    expect(firstName).toHaveAccessibleDescription("Enter your first name.");
     expect(email).toHaveAttribute("aria-invalid", "true");
     expect(email).toHaveAccessibleDescription("Enter a valid email address.");
-    expect(screen.getByLabelText(/Last Name/i)).not.toHaveAttribute(
-      "aria-invalid",
-    );
-    await waitFor(() => expect(firstName).toHaveFocus());
+    await waitFor(() => expect(email).toHaveFocus());
     expect(
       screen.getByRole("region", { name: "Unsaved changes" }),
     ).toBeInTheDocument();
 
-    // Fixed: the errors go and the next Save is the first request.
-    fireEvent.change(firstName, { target: { value: "Mocka" } });
+    // Fixed: the error goes and the next Save is the first request.
     fireEvent.change(email, { target: { value: "mocka@openprime.dev" } });
     expect(email).not.toHaveAttribute("aria-invalid");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(await screen.findByText("Changes saved")).toBeInTheDocument();
     expect(puts.profile).toEqual([
-      { firstName: "Mocka", lastName: "User", email: "mocka@openprime.dev" },
+      { firstName: "Mock", lastName: "User", email: "mocka@openprime.dev" },
     ]);
     expect(puts.preferences).toHaveLength(1);
+  });
+
+  // As on main, the profile saves as typed: the backend takes empty names
+  // and an empty email on purpose (an identity-provider account may have
+  // none), so the form asks for neither.
+  it("saves a changed first name next to an empty last name, and empty values", async () => {
+    const profiles = [];
+    server.use(
+      http.get("*/users/me", () =>
+        HttpResponse.json({ firstName: "Mock", email: "mock@openprime.dev" }),
+      ),
+      http.put("*/users/me/profile", async ({ request }) => {
+        profiles.push(await request.json());
+        return HttpResponse.json({});
+      }),
+    );
+    renderSettingsPage("/settings/account");
+
+    fireEvent.change(await screen.findByLabelText(/First Name/i), {
+      target: { value: "Mocka" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Changes saved")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/First Name/i), {
+      target: { value: "" },
+    });
+    fireEvent.change(screen.getByLabelText(/Email/i), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(profiles).toHaveLength(2));
+    expect(profiles).toEqual([
+      { firstName: "Mocka", lastName: "", email: "mock@openprime.dev" },
+      { firstName: "", lastName: "", email: "" },
+    ]);
+    expect(screen.queryByText(/Enter your/)).toBeNull();
   });
 
   it("goes back to the account form when Save finds a problem there", async () => {

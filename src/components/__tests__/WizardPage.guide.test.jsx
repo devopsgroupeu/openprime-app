@@ -14,6 +14,7 @@ import { OnboardingProvider } from "../../contexts/OnboardingContext";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import WizardPage from "../WizardPage";
+import AppLayout from "../layout/AppLayout";
 import GuideHost from "../onboarding/GuideHost";
 import GuideSidebarCard from "../onboarding/GuideSidebarCard";
 import { generateSshKeyPair } from "../../utils/sshKeyPair";
@@ -74,6 +75,38 @@ function renderWizard({ onCreateEnvironment, guided, withDock = false }) {
   );
 }
 
+// The wizard as a page of the shell (Start over is in its top bar), with
+// the guide's card in the sidebar and GuideHost mounted by AppLayout.
+function renderInShell() {
+  return render(
+    <ThemeProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <TooltipProvider>
+            <MemoryRouter initialEntries={["/environments/create"]}>
+              <OnboardingProvider environments={[]}>
+                <Routes>
+                  <Route element={<AppLayout environments={[]} />}>
+                    <Route
+                      path="/environments/create"
+                      element={
+                        <WizardPage
+                          onCreateEnvironment={vi.fn()}
+                          onUpdateEnvironment={vi.fn()}
+                        />
+                      }
+                    />
+                  </Route>
+                </Routes>
+              </OnboardingProvider>
+            </MemoryRouter>
+          </TooltipProvider>
+        </AuthProvider>
+      </ToastProvider>
+    </ThemeProvider>,
+  );
+}
+
 // The saved AWS key (src/mocks/fixtures.js credentials), the default.
 const SAVED_KEY = "aws-sandbox - 123456789012 (default)";
 
@@ -86,8 +119,8 @@ async function createEnvironment({ guided = false } = {}) {
   fireEvent.change(await screen.findByPlaceholderText("e.g. production"), {
     target: { value: "guided" },
   });
-  // Basics holds a switched-on section with an empty required field. In the
-  // guide both are on: do what it points at (state storage, repository).
+  // In the guide the state storage and repository sections are on: do what
+  // it points at, so delivery is complete.
   if (guided) {
     await screen.findByDisplayValue(SAVED_KEY);
     fireEvent.click(screen.getByRole("button", { name: /Create backend/ }));
@@ -318,6 +351,77 @@ describe("WizardPage in the setup guide", () => {
       expect(screen.getByTestId("location")).toHaveTextContent(
         /^\/environments$/,
       ),
+    );
+  });
+
+  // Start over empties a restored draft: in the guide the wizard is filled in
+  // again (repository from step 2, state storage on, a new generated key),
+  // and the old key's "copied" tick does not carry over to the new key.
+  it("prefills again after Start over and forgets the discarded key's ticks", async () => {
+    server.use(
+      http.get("*/users/me/preferences", () =>
+        HttpResponse.json({
+          preferences: {
+            onboarding: { repoUrl: "git@github.com:acme/infra.git" },
+          },
+        }),
+      ),
+    );
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+      configurable: true,
+    });
+    localStorage.setItem(
+      "op-wizard-draft:mock-user-1",
+      JSON.stringify({
+        name: "half",
+        globalPrefix: "half-",
+        provider: "aws",
+        region: "us-east-1",
+        services: {},
+        terraformBackend: { enabled: true, bucketName: "half-state" },
+        gitRepository: {
+          enabled: true,
+          url: "git@github.com:acme/infra.git",
+          branch: "main",
+          sshKey: "",
+        },
+      }),
+    );
+    renderInShell();
+    const card = await findCard();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Copy public key" }),
+    );
+    await waitFor(() =>
+      expect(currentPoint(card)).toHaveTextContent("Add it on GitHub"),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+
+    expect(await screen.findByLabelText("Name")).toHaveValue("");
+    expect(
+      await screen.findByDisplayValue("git@github.com:acme/infra.git"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Create backend/ }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("tab", { name: "Generate in browser" }),
+    ).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(generateSshKeyPair).toHaveBeenCalledTimes(2));
+    expect(
+      await screen.findByText("This generated key is selected for saving."),
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "guided" },
+    });
+    await screen.findByDisplayValue(SAVED_KEY);
+    fireEvent.click(screen.getByRole("button", { name: /Create backend/ }));
+    await screen.findByText("Backend created.");
+    await waitFor(() =>
+      expect(currentPoint(card)).toHaveTextContent("Copy the key"),
     );
   });
 });

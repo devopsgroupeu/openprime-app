@@ -15,9 +15,12 @@ describe("AwsQuickConnect", () => {
     expect(screen.getByRole("button", { name: "Connect" })).toBeDisabled();
 
     pasteLine("AKIAIOSFODNN7EXAMPLE");
-    expect(
-      screen.getByText(/That is not the line the command prints/),
-    ).toBeInTheDocument();
+    // An invalid field: the message is an alert and describes the field.
+    const error = screen.getByRole("alert");
+    expect(error).toHaveTextContent(/That is not the line the command prints/);
+    const field = screen.getByLabelText(/Paste the line it prints/);
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveAccessibleDescription(error.textContent);
     expect(screen.getByRole("button", { name: "Connect" })).toBeDisabled();
   });
 
@@ -25,10 +28,14 @@ describe("AwsQuickConnect", () => {
     const onSave = vi.fn();
     render(<AwsQuickConnect onSave={onSave} onUseKeys={vi.fn()} />);
 
+    // Read out from a status region that is there from the start.
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
     pasteLine(PRINTED);
+    expect(status).toHaveTextContent("AWS account 123456789012 recognized");
     expect(
-      screen.getByText("AWS account 123456789012 recognized"),
-    ).toBeInTheDocument();
+      screen.getByLabelText(/Paste the line it prints/),
+    ).not.toHaveAttribute("aria-invalid");
     fireEvent.click(screen.getByRole("button", { name: "Connect" }));
 
     expect(onSave).toHaveBeenCalledWith({

@@ -69,6 +69,10 @@ export function OnboardingProvider({
   // Where the focus goes back to when the highlight ends: the step row or the
   // "Show me where" link that started it.
   const returnTo = useRef(null);
+  // Where the focus goes back to when the AWS dialog or the deploy guide
+  // opened from a step row closes (returnDialogFocus): the row, or the top
+  // bar's entry when the row went away with the mobile sheet.
+  const dialogReturn = useRef(null);
   // App passes a new function on every render; keep the latest without making
   // every callback below change with it.
   const refreshEnvironmentsRef = useRef(refreshEnvironments);
@@ -209,7 +213,10 @@ export function OnboardingProvider({
             : null,
         ),
       connectingAws,
-      connectAws: () => setConnectingAws(true),
+      connectAws: (from = null) => {
+        dialogReturn.current = from;
+        setConnectingAws(true);
+      },
       closeConnectAws: () => setConnectingAws(false),
       awsProgress,
       setAwsProgress,
@@ -224,8 +231,20 @@ export function OnboardingProvider({
       targetFound,
       setTargetFound,
       deployGuideOpen,
-      openDeployGuide: () => setDeployGuideOpen(true),
+      openDeployGuide: (from = null) => {
+        dialogReturn.current = from;
+        setDeployGuideOpen(true);
+      },
       closeDeployGuide: () => setDeployGuideOpen(false),
+      // The dialogs' onCloseAutoFocus; without a `from` the dialog's own
+      // focus return applies.
+      returnDialogFocus: (event) => {
+        const from = dialogReturn.current;
+        dialogReturn.current = null;
+        if (!from?.isConnected) return;
+        event.preventDefault();
+        from.focus();
+      },
       justDone,
       setJustDone,
       refresh,

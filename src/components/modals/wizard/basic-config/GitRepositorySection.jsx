@@ -100,8 +100,8 @@ function CiRequirements({ isGitLab, isGitLabCom }) {
 }
 
 // Git repository section of the wizard's Basics step. Presentational: env
-// state is owned by the parent BasicConfigStep; `urlError` is the Basics
-// error of an empty URL while the section is on.
+// state is owned by the parent BasicConfigStep; `urlError` is the delivery
+// gap of an empty URL while the section is on (shown, never blocking).
 const GitRepositorySection = ({ newEnv, setNewEnv, sshKeys, urlError }) => {
   const id = useId();
   const git = newEnv.gitRepository;

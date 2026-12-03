@@ -1,25 +1,12 @@
-// A chart's custom values: the YAML text kept under
-// services.<k8s>.helmCharts.<chart>.values, with customValues: true. They are
-// saved with the environment; generation does not apply them yet.
+// A chart's custom values. OpenPrime does not keep their YAML text yet (D-7,
+// D-8): as on main, the values dialog only marks the chart
+// `customValues: true`, and no `values` text is ever sent or saved.
 
-/** The custom values of a chart entry, "" when it has none (or only blanks). */
-export const chartValues = (entry) =>
-  typeof entry?.values === "string" && entry.values.trim() ? entry.values : "";
-
-/** The entry with `values` saved, or without values (customValues off) for "". */
-export const withValues = (entry, values) => {
-  const { values: _previous, ...rest } = entry || {};
-  return values
-    ? { ...rest, customValues: true, values }
-    : { ...rest, customValues: false };
+/** The entry the values dialog saves: marked as having custom values. */
+export const withCustomValues = (entry) => {
+  const { values: _values, ...rest } = entry || {};
+  return { ...rest, customValues: true };
 };
-
-/**
- * The entry a preset (on) or Clear all (off) writes: the plain
- * `{ enabled, customValues: false }` as always, keeping stored values.
- */
-export const rebuiltChart = (entry, enabled) =>
-  withValues({ enabled }, chartValues(entry));
 
 // Every chart entry without its values text.
 const withoutValues = (helmCharts) =>
@@ -32,8 +19,9 @@ const withoutValues = (helmCharts) =>
   );
 
 /**
- * `services` for Aura: the same, except that chart entries lose their custom
- * values text (it only needs which charts are on). Entries without values
+ * `services` with every chart entry's `values` text left out: what the
+ * wizard creates and saves, and what Aura gets. An environment stored with a
+ * text (by an earlier client) loses it on its next save. Entries without one
  * serialize exactly as before.
  */
 export const withoutChartValues = (services) => {

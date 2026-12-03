@@ -1031,18 +1031,13 @@ describe("EnvironmentDetailPage identity", () => {
 });
 
 describe("EnvironmentDetailPage Helm custom values", () => {
-  it("shows a chart's custom values read-only", async () => {
+  // OpenPrime does not keep custom values text (D-7, D-8): the Helm charts
+  // tab lists the charts, with nothing to open.
+  it("lists the charts without a custom values text", async () => {
     renderDetailPage({ path: "/environments/env-001?tab=helm" });
-    const row = await screen.findByRole("button", {
-      name: /Cert-Manager/,
-    });
-    expect(within(row).getByText("Custom values")).toBeInTheDocument();
-
-    fireEvent.click(row);
-    expect(row.closest("li").querySelector("pre").textContent).toBe(
-      environments.find((e) => e.id === "env-001").services.eks.helmCharts
-        .certManager.values,
-    );
+    const name = await screen.findByText("Cert-Manager");
+    expect(name.closest("li").querySelector("button, pre")).toBeNull();
+    expect(screen.queryByText("Custom values")).toBeNull();
   });
 });
 

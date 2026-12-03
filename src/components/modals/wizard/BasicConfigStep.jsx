@@ -73,10 +73,7 @@ export const GLOBAL_PREFIX_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*-$/;
 
 // isEditMode locks Environment Name and Global Prefix: both are baked into every
 // generated Terraform resource name, so changing them on an existing environment
-// makes the next apply a full destroy/recreate. `savedBucket`: the state bucket
-// the edited environment was saved with. Its Terraform state is there, so the
-// bucket can only change to another existing one; a new bucket would leave the
-// state behind. `onDefaultCredential(id)`: the credential a new environment
+// makes the next apply a full destroy/recreate. `onDefaultCredential(id)`: the credential a new environment
 // starts with, which the wizard counts as untouched.
 const BasicConfigStep = ({
   newEnv,
@@ -84,7 +81,6 @@ const BasicConfigStep = ({
   sshKeys,
   validationErrors = [],
   isEditMode = false,
-  savedBucket,
   onDefaultCredential,
 }) => {
   const toast = useToast();
@@ -592,7 +588,6 @@ const BasicConfigStep = ({
           credentials={credentials}
           useExistingBucket={useExistingBucket}
           setUseExistingBucket={chooseExistingBucket}
-          existingOnly={isEditMode && Boolean(savedBucket)}
           backendCreated={backendCreated}
           creatingBackend={creatingBackend}
           createdBucketName={createdBucketName}

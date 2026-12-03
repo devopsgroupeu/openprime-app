@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { Link, MemoryRouter, Routes, Route } from "react-router";
-import { afterEach, vi } from "vitest";
+import { vi } from "vitest";
 import { environments } from "../../mocks/fixtures";
 import { server } from "../../mocks/server";
 import { ThemeProvider } from "../../contexts/ThemeContext";
@@ -306,43 +306,79 @@ describe("WizardPage", () => {
     expect(onCreateEnvironment).not.toHaveBeenCalled();
   });
 
-  // The switch states intent, so its empty required field blocks Continue.
-  it("treats a switched-on git repository without a URL as a Basics error", async () => {
+  // As on main, a switched-on section with its required field empty does
+  // not block: Review warns, and its Go to Basics points at the field.
+  it("lets a switched-on git repository without a URL through and warns on Review", async () => {
     localStorage.clear();
-    renderWizardCreate(vi.fn());
+    const onCreateEnvironment = vi.fn().mockResolvedValue({ id: "env-new" });
+    renderWizardCreate(onCreateEnvironment);
     fireEvent.change(await screen.findByPlaceholderText("e.g. production"), {
       target: { value: "prod" },
     });
     fireEvent.click(screen.getByRole("switch", { name: /git repository/i }));
     fireEvent.click(screen.getByRole("button", { name: /Continue/i }));
+    await stepHeading("Services");
+    while (screen.queryByRole("button", { name: /Continue/i })) {
+      fireEvent.click(screen.getByRole("button", { name: /Continue/i }));
+    }
+    await stepHeading("Review");
+    const warning = screen.getByText("Delivery is incomplete.").parentElement;
+    expect(warning).toHaveTextContent(
+      "Push to git stays unavailable until you add the repository URL.",
+    );
+    expect(screen.queryByText("Basics needs attention.")).toBeNull();
 
+    fireEvent.click(
+      within(warning.closest('[data-slot="callout"]')).getByRole("button", {
+        name: "Go to Basics",
+      }),
+    );
+    await stepHeading("Basics");
     const url = screen.getByLabelText("Repository URL");
     expect(url).toHaveAttribute("aria-invalid", "true");
     expect(url).toHaveAccessibleDescription(
       "Enter the repository URL or switch this off.",
     );
     await waitFor(() => expect(url).toHaveFocus());
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "Basics",
-    );
 
-    fireEvent.change(url, {
-      target: { value: "git@github.com:example/infra.git" },
+    while (screen.queryByRole("button", { name: /Continue/i })) {
+      fireEvent.click(screen.getByRole("button", { name: /Continue/i }));
+    }
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Create environment/i }),
+    );
+    await waitFor(() => expect(onCreateEnvironment).toHaveBeenCalledTimes(1));
+    expect(onCreateEnvironment.mock.calls[0][0].gitRepository).toMatchObject({
+      enabled: true,
+      url: "",
     });
-    expect(url).not.toHaveAttribute("aria-invalid");
-    fireEvent.click(screen.getByRole("button", { name: /Continue/i }));
-    await stepHeading("Services");
   });
 
-  it("treats a switched-on state backend without a bucket as a Basics error", async () => {
+  it("lets a switched-on state backend without a bucket through and warns on Review", async () => {
     localStorage.clear();
-    renderWizardCreate(vi.fn());
+    const onCreateEnvironment = vi.fn().mockResolvedValue({ id: "env-new" });
+    renderWizardCreate(onCreateEnvironment);
     fireEvent.change(await screen.findByPlaceholderText("e.g. production"), {
       target: { value: "prod" },
     });
     fireEvent.click(screen.getByRole("switch", { name: /state backend/i }));
     fireEvent.click(screen.getByRole("button", { name: /Continue/i }));
+    await stepHeading("Services");
+    while (screen.queryByRole("button", { name: /Continue/i })) {
+      fireEvent.click(screen.getByRole("button", { name: /Continue/i }));
+    }
+    await stepHeading("Review");
+    const warning = screen.getByText("Delivery is incomplete.").parentElement;
+    expect(warning).toHaveTextContent(
+      "The state backend stays incomplete until you add a bucket or switch it off.",
+    );
 
+    fireEvent.click(
+      within(warning.closest('[data-slot="callout"]')).getByRole("button", {
+        name: "Go to Basics",
+      }),
+    );
+    await stepHeading("Basics");
     const toggle = screen.getByRole("switch", { name: /state backend/i });
     expect(toggle).toHaveAttribute("aria-invalid", "true");
     expect(toggle).toHaveAccessibleDescription(
@@ -350,12 +386,16 @@ describe("WizardPage", () => {
     );
     await waitFor(() => expect(toggle).toHaveFocus());
 
-    fireEvent.click(screen.getByRole("radio", { name: /existing bucket/ }));
-    const bucket = screen.getByLabelText("Bucket name");
-    expect(bucket).toHaveAttribute("aria-invalid", "true");
-    fireEvent.change(bucket, { target: { value: "acme-tf-state" } });
-    fireEvent.click(screen.getByRole("button", { name: /Continue/i }));
-    await stepHeading("Services");
+    while (screen.queryByRole("button", { name: /Continue/i })) {
+      fireEvent.click(screen.getByRole("button", { name: /Continue/i }));
+    }
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Create environment/i }),
+    );
+    await waitFor(() => expect(onCreateEnvironment).toHaveBeenCalledTimes(1));
+    expect(onCreateEnvironment.mock.calls[0][0].terraformBackend).toMatchObject(
+      { enabled: true, bucketName: "" },
+    );
   });
 
   it("lets Continue on once the state backend is created", async () => {
@@ -478,69 +518,23 @@ describe("WizardPage", () => {
     );
   });
 
-  // Settings > Preferences: the mock user's default region is eu-west-1.
-  describe("default region preference", () => {
-    const region = () => screen.getByLabelText("Region");
-    let get;
-    afterEach(() => get?.mockRestore());
-    // Resolves once WizardPage has handled the preferences answer: its own
-    // .then was attached to the request first, so it has run by then.
-    const preferencesRead = async () => {
-      const isPreferences = ([path]) => path === "/users/me/preferences";
-      await waitFor(() =>
-        expect(get.mock.calls.some(isPreferences)).toBe(true),
-      );
-      const call = get.mock.calls.findIndex(isPreferences);
-      await act(() => get.mock.results[call].value);
-    };
-
-    it("pre-fills a new wizard, which still keeps no draft", async () => {
-      localStorage.clear();
+  // As on main, the wizard does not read Settings > Preferences: a new
+  // environment starts in the provider's default region (the mock user's
+  // saved default is eu-west-1).
+  it("starts on the provider's default region without reading preferences", async () => {
+    localStorage.clear();
+    const get = vi.spyOn(authService, "get");
+    try {
       renderWizardCreate(vi.fn());
       await stepHeading("Basics");
-      await waitFor(() => expect(region()).toHaveValue("eu-west-1"));
-      expect(screen.queryByText(/Draft saved/)).toBeNull();
-      expect(localStorage.getItem("op-wizard-draft:mock-user-1")).toBeNull();
-    });
-
-    it("never replaces a region the user already picked", async () => {
-      localStorage.clear();
-      let answer;
-      const answered = new Promise((resolve) => (answer = resolve));
-      server.use(
-        http.get("*/users/me/preferences", async () => {
-          await answered;
-          return HttpResponse.json({
-            preferences: { defaultRegion: "eu-west-1" },
-          });
-        }),
-      );
-      get = vi.spyOn(authService, "get");
-      renderWizardCreate(vi.fn());
-      await stepHeading("Basics");
-      fireEvent.change(region(), { target: { value: "us-west-2" } });
-      answer();
-      await preferencesRead();
-      expect(region()).toHaveValue("us-west-2");
-    });
-
-    it("leaves a restored draft as it was", async () => {
-      localStorage.clear();
-      localStorage.setItem(
-        "op-wizard-draft:mock-user-1",
-        JSON.stringify({
-          name: "half",
-          provider: "aws",
-          region: "us-east-1",
-          services: {},
-        }),
-      );
-      get = vi.spyOn(authService, "get");
-      renderWizardCreate(vi.fn());
-      await stepHeading("Basics");
-      await preferencesRead();
-      expect(region()).toHaveValue("us-east-1");
-    });
+      await screen.findByText(/aws-sandbox/);
+      expect(screen.getByLabelText("Region")).toHaveValue("us-east-1");
+      expect(
+        get.mock.calls.some(([path]) => path === "/users/me/preferences"),
+      ).toBe(false);
+    } finally {
+      get.mockRestore();
+    }
   });
 
   describe("restored draft", () => {
@@ -1171,8 +1165,8 @@ describe("WizardPage", () => {
     expect(screen.getByPlaceholderText("e.g. example.com")).not.toBeDisabled();
   });
 
-  // env-001 keeps its state in op-demo-tf-state: show it, never offer to
-  // create a second bucket.
+  // env-001 keeps its state in op-demo-tf-state: show it; Change offers
+  // another bucket, a new one included, as main did.
   it("shows the existing state bucket in edit mode, with Change for another", async () => {
     renderWizardEdit(vi.fn());
     await stepHeading("Services");
@@ -1194,21 +1188,21 @@ describe("WizardPage", () => {
     fireEvent.click(
       within(section).getByRole("button", { name: "Change state bucket" }),
     );
-    // Its Terraform state is in that bucket: another existing bucket, never
-    // a new one (that would leave the state behind).
-    expect(within(section).queryByRole("radio")).toBeNull();
     expect(
-      within(section).queryByRole("button", { name: "Create backend" }),
-    ).toBeNull();
+      within(section).getByRole("radio", { name: /Use an existing bucket/ }),
+    ).toBeChecked();
+    expect(
+      within(section).getByRole("radio", { name: /Create a new bucket/ }),
+    ).toBeInTheDocument();
     expect(within(section).getByLabelText("Bucket name")).toHaveValue(
       "op-demo-tf-state",
     );
     expect(within(section).getByLabelText("Bucket name")).toHaveFocus();
   });
 
-  // Ruling: Save holds a switched-on git section without a URL like Create;
-  // the recovery is to fill it in or switch it off.
-  it("sends Save back to Basics for a switched-on git repository without a URL", async () => {
+  // As on main, Save does not hold a switched-on git section without a URL:
+  // Review warns and the environment saves as it is.
+  it("saves a switched-on git repository without a URL and warns on Review", async () => {
     server.use(
       http.get("*/environments/env-001", () =>
         HttpResponse.json({
@@ -1217,24 +1211,24 @@ describe("WizardPage", () => {
         }),
       ),
     );
-    const onUpdateEnvironment = vi.fn();
+    const onUpdateEnvironment = vi.fn().mockResolvedValue({ id: "env-001" });
     renderWizardEdit(onUpdateEnvironment);
     await stepHeading("Services");
     while (screen.queryByRole("button", { name: /Continue/i })) {
       fireEvent.click(screen.getByRole("button", { name: /Continue/i }));
     }
     await stepHeading("Review");
+    expect(
+      screen.getByText("Delivery is incomplete.").parentElement,
+    ).toHaveTextContent("until you add the repository URL.");
 
     fireEvent.click(screen.getByRole("button", { name: /Save changes/i }));
 
-    await stepHeading("Basics");
-    const url = screen.getByLabelText("Repository URL");
-    expect(url).toHaveAttribute("aria-invalid", "true");
-    expect(url).toHaveAccessibleDescription(
-      "Enter the repository URL or switch this off.",
-    );
-    await waitFor(() => expect(url).toHaveFocus());
-    expect(onUpdateEnvironment).not.toHaveBeenCalled();
+    await waitFor(() => expect(onUpdateEnvironment).toHaveBeenCalledTimes(1));
+    expect(onUpdateEnvironment.mock.calls[0][0].gitRepository).toMatchObject({
+      enabled: true,
+      url: "",
+    });
   });
 
   it("lists a missing service prerequisite on Review and links to Services", async () => {
@@ -1542,8 +1536,8 @@ describe("WizardPage", () => {
     });
   });
 
-  // Saved values are kept but not applied: the step says so and offers them
-  // on enabled charts.
+  // Custom values are not kept (D-8): the step says so and offers them on
+  // enabled charts.
   it("offers custom values on the Helm step and says charts keep their defaults", async () => {
     localStorage.clear();
     renderWizardCreate(vi.fn());
@@ -1558,7 +1552,7 @@ describe("WizardPage", () => {
 
     expect(
       screen.getByText(
-        "Charts are generated with their default values. Custom values are saved with the environment but not applied yet.",
+        "Charts are generated with their default values. Custom values are not kept yet: edit a chart's values file in the generated repository.",
       ),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Monitoring stack" }));
@@ -1592,6 +1586,31 @@ describe("WizardPage", () => {
       );
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     };
+    // env-001 as an earlier client stored it: Cert-Manager with a text.
+    const serveStoredValues = (values) => {
+      const env = environments.find((e) => e.id === "env-001");
+      server.use(
+        http.get("*/environments/env-001", () =>
+          HttpResponse.json({
+            ...env,
+            services: {
+              ...env.services,
+              eks: {
+                ...env.services.eks,
+                helmCharts: {
+                  ...stored,
+                  certManager: {
+                    ...stored.certManager,
+                    customValues: true,
+                    values,
+                  },
+                },
+              },
+            },
+          }),
+        ),
+      );
+    };
     // Continue until the last step's submit button shows.
     const continueTo = async (name) => {
       let submit = screen.queryByRole("button", { name });
@@ -1608,7 +1627,9 @@ describe("WizardPage", () => {
       return submit;
     };
 
-    it("sends saved values in the create payload, keeps them in the draft and lists them on Review", async () => {
+    // As on main (D-7, D-8): Save marks the chart; its text is never sent
+    // or drafted, and Review promises nothing.
+    it("marks the chart and never sends or drafts the values text", async () => {
       localStorage.clear();
       const onCreateEnvironment = vi.fn().mockResolvedValue({ id: "env-new" });
       renderWizardCreate(onCreateEnvironment);
@@ -1631,14 +1652,13 @@ describe("WizardPage", () => {
       const draft = JSON.parse(
         localStorage.getItem("op-wizard-draft:mock-user-1"),
       );
-      expect(draft.services.eks.helmCharts.prometheusStack.values).toBe(VALUES);
+      expect(draft.services.eks.helmCharts.prometheusStack).toEqual({
+        enabled: true,
+        customValues: true,
+      });
 
       const create = await continueTo(/Create Environment/i);
-      expect(
-        within(screen.getByText("Prometheus Stack").closest("li")).getByText(
-          "Custom values",
-        ),
-      ).toBeInTheDocument();
+      expect(screen.queryByText("Custom values")).toBeNull();
       fireEvent.click(create);
       await waitFor(() => expect(onCreateEnvironment).toHaveBeenCalledTimes(1));
       const charts =
@@ -1646,12 +1666,12 @@ describe("WizardPage", () => {
       expect(charts.prometheusStack).toEqual({
         enabled: true,
         customValues: true,
-        values: VALUES,
       });
       expect(charts.loki).toEqual({ enabled: true, customValues: false });
     });
 
-    it("restores values from a draft", async () => {
+    // A draft written while the branch kept the text still has it.
+    it("creates without a values text a draft holds", async () => {
       localStorage.clear();
       const env = createEmptyEnvironment("aws");
       env.name = "half";
@@ -1667,38 +1687,30 @@ describe("WizardPage", () => {
       const onCreateEnvironment = vi.fn().mockResolvedValue({ id: "env-new" });
       renderWizardCreate(onCreateEnvironment);
       await stepHeading("Basics");
-      fireEvent.click(screen.getByRole("button", { name: /Continue/i }));
-      await stepHeading("Services");
-      fireEvent.click(screen.getByRole("button", { name: /Continue/i }));
-      await stepHeading("Helm charts");
-
-      fireEvent.click(
-        screen.getByRole("button", {
-          name: "Edit values for Prometheus Stack",
-        }),
-      );
-      expect(editor()).toHaveValue(VALUES);
-      await closeValues();
 
       fireEvent.click(await continueTo(/Create Environment/i));
       await waitFor(() => expect(onCreateEnvironment).toHaveBeenCalledTimes(1));
       expect(
         onCreateEnvironment.mock.calls[0][0].services.eks.helmCharts
-          .prometheusStack.values,
-      ).toBe(VALUES);
+          .prometheusStack,
+      ).toEqual({ enabled: true, customValues: true });
     });
 
-    it("opens an environment's saved values and sends a change in the PUT", async () => {
+    it("marks a chart in edit mode and saves without a stored values text", async () => {
+      serveStoredValues(VALUES);
       const onUpdateEnvironment = vi.fn().mockResolvedValue({ id: "env-001" });
       renderWizardEdit(onUpdateEnvironment);
       await stepHeading("Services");
       fireEvent.click(screen.getByRole("button", { name: /Continue/i }));
       await stepHeading("Helm charts");
 
+      // The editor starts empty: no text is kept to open.
       fireEvent.click(
-        screen.getByRole("button", { name: "Edit values for Cert-Manager" }),
+        screen.getByRole("button", {
+          name: "Add custom values for Cert-Manager",
+        }),
       );
-      expect(editor()).toHaveValue(stored.certManager.values);
+      expect(editor()).toHaveValue("");
       await closeValues();
 
       fireEvent.click(
@@ -1725,14 +1737,16 @@ describe("WizardPage", () => {
       expect(charts.prometheusStack).toEqual({
         ...stored.prometheusStack,
         customValues: true,
-        values: VALUES,
       });
-      expect(charts.certManager).toEqual(stored.certManager);
+      expect(charts.certManager).toEqual({
+        ...stored.certManager,
+        customValues: true,
+      });
     });
 
-    // Aura needs which charts are on, not the saved YAML: neither the
+    // Aura needs which charts are on, not a stored YAML text: neither the
     // service dialog nor the sheet sends it.
-    it("never sends saved values to Aura", async () => {
+    it("never sends a stored values text to Aura", async () => {
       const bodies = [];
       server.use(
         http.post("*/ai/chat", async ({ request }) => {
@@ -1743,6 +1757,7 @@ describe("WizardPage", () => {
           );
         }),
       );
+      serveStoredValues("grafana:\n  adminPassword: hunter2");
       localStorage.setItem("op-wizard-aura-open", "false");
       renderWizardEdit(vi.fn());
       await stepHeading("Services");
@@ -1777,10 +1792,8 @@ describe("WizardPage", () => {
       await waitFor(() => expect(bodies).toHaveLength(2));
 
       expect(bodies[0]).toContain("certManager");
-      // A line of the saved Cert-Manager values (src/mocks/fixtures.js).
-      const savedLine = stored.certManager.values.split("\n")[0];
       for (const body of bodies) {
-        expect(body).not.toContain(savedLine);
+        expect(body).not.toContain("hunter2");
         expect(body).not.toMatch(/\\?"values\\?"/);
       }
     });

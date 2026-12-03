@@ -1,12 +1,12 @@
 // src/components/HelmChartsSelector.js
 // Helm charts by category: one collapsible card per category, open while it
-// holds a selected chart, chart rows with a switch and, once on, their custom
-// values.
+// holds a selected chart, chart rows with a switch and, once on, "Add custom
+// values".
 import { useState } from "react";
-import { ChevronRight, FileCode, Pencil } from "lucide-react";
+import { ChevronRight, FileCode } from "lucide-react";
 import { getHelmChartsByCategory } from "../config/helmChartsConfig";
 import { chartLogo, chartLogos } from "../config/logos";
-import { chartValues, withValues } from "../utils/helmValues";
+import { withCustomValues } from "../utils/helmValues";
 import HelmValuesDialog from "./modals/wizard/HelmValuesDialog";
 import { LogoTile } from "@/components/shared/logo-tile";
 import { Badge } from "@/components/ui/badge";
@@ -29,7 +29,6 @@ const HelmChartsSelector = ({ value = {}, onChange, k8sServiceName }) => {
   const setCategoryOpen = (category, open) =>
     setOpenCategories((prev) => ({ ...prev, [category]: open }));
 
-  // Off keeps a chart's values: they are back when it is on again.
   const handleChartToggle = (chartKey, enabled, category) => {
     // Turning off the last chart must not fold the category away.
     setCategoryOpen(category, true);
@@ -94,7 +93,6 @@ const HelmChartsSelector = ({ value = {}, onChange, k8sServiceName }) => {
                 {charts.map((chart) => {
                   const isChartAvailable = chart.enabled !== false;
                   const enabled = Boolean(value[chart.key]?.enabled);
-                  const hasValues = enabled && chartValues(value[chart.key]);
                   return (
                     <li
                       key={chart.key}
@@ -123,23 +121,15 @@ const HelmChartsSelector = ({ value = {}, onChange, k8sServiceName }) => {
                           {!isChartAvailable && (
                             <Badge variant="neutral">Unavailable</Badge>
                           )}
-                          {hasValues ? (
-                            <Badge variant="info">
-                              <FileCode aria-hidden />
-                              Custom values
-                            </Badge>
-                          ) : null}
                         </div>
                         <p className="text-xs text-muted-foreground">
                           {chart.description}
                         </p>
                         {enabled && isChartAvailable ? (
-                          // One button for both labels: focus comes back to
-                          // it after the dialog, whatever it says then.
                           <Button
                             variant="ghost"
                             size="xs"
-                            aria-label={`${hasValues ? "Edit values" : "Add custom values"} for ${chart.displayName}`}
+                            aria-label={`Add custom values for ${chart.displayName}`}
                             onClick={() =>
                               setEditing({ key: chart.key, open: true })
                             }
@@ -148,12 +138,8 @@ const HelmChartsSelector = ({ value = {}, onChange, k8sServiceName }) => {
                               TOUCH_HIT,
                             )}
                           >
-                            {hasValues ? (
-                              <Pencil aria-hidden />
-                            ) : (
-                              <FileCode aria-hidden />
-                            )}
-                            {hasValues ? "Edit values" : "Add custom values"}
+                            <FileCode aria-hidden />
+                            Add custom values
                           </Button>
                         ) : null}
                       </div>
@@ -179,11 +165,10 @@ const HelmChartsSelector = ({ value = {}, onChange, k8sServiceName }) => {
         chartKey={editing.key}
         open={editing.open}
         onOpenChange={(open) => setEditing((prev) => ({ ...prev, open }))}
-        values={chartValues(value[editing.key])}
-        onSave={(text) =>
+        onSave={() =>
           onChange({
             ...value,
-            [editing.key]: withValues(value[editing.key], text),
+            [editing.key]: withCustomValues(value[editing.key]),
           })
         }
       />

@@ -31,12 +31,16 @@ import AwsQuickConnect from "./AwsQuickConnect";
 
 const ACCOUNT_ID_REGEX = /^\d{12}$/;
 
+// `onCloseAutoFocus`: where the focus goes when it closes (the setup guide
+// gives it back to the step row that opened it); by default, to the opener.
+
 const CloudCredentialModal = ({
   credential,
   provider,
   onClose,
   onSave,
   isOpen,
+  onCloseAutoFocus,
 }) => {
   const [formData, setFormData] = useState(() => ({
     name: credential?.name || "",
@@ -183,6 +187,11 @@ const CloudCredentialModal = ({
         // The three connect steps are taller than a small phone: scroll
         // inside the dialog instead of cutting off Connect.
         className={quick ? "max-h-[calc(100dvh-2rem)] overflow-y-auto" : ""}
+        // As on main, only Escape, the X and Cancel close it: a stray click
+        // outside (coming back from the CloudShell tab) would throw away the
+        // pasted line or the typed keys.
+        onInteractOutside={(event) => event.preventDefault()}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader>
           <DialogTitle>

@@ -1,8 +1,5 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { ThemeProvider } from "../../../contexts/ThemeContext";
-import { ToastProvider } from "../../../contexts/ToastContext";
 import HelmChartsList, { enabledCharts } from "../HelmChartsList";
 
 describe("HelmChartsList", () => {
@@ -88,45 +85,30 @@ describe("HelmChartsList", () => {
     expect(version).toHaveClass("font-mono");
   });
 
-  it("marks a chart with custom values and shows them read-only", () => {
-    const values = "grafana:\n  replicas: 2";
+  // OpenPrime does not keep custom values text (D-7, D-8): one stored by an
+  // earlier client is not shown, and the chart lists like any other.
+  it("never shows a stored values text", () => {
     render(
-      // The copy button reports a failure as a toast.
-      <ThemeProvider>
-        <ToastProvider>
-          <TooltipProvider>
-            <HelmChartsList
-              environment={{
-                services: {
-                  eks: {
-                    enabled: true,
-                    helmCharts: {
-                      prometheusStack: {
-                        enabled: true,
-                        customValues: true,
-                        values,
-                      },
-                      loki: { enabled: true, customValues: true },
-                    },
-                  },
+      <HelmChartsList
+        environment={{
+          services: {
+            eks: {
+              enabled: true,
+              helmCharts: {
+                prometheusStack: {
+                  enabled: true,
+                  customValues: true,
+                  values: "grafana:\n  adminPassword: hunter2",
                 },
-              }}
-            />
-          </TooltipProvider>
-        </ToastProvider>
-      </ThemeProvider>,
+              },
+            },
+          },
+        }}
+      />,
     );
-    const row = screen.getByRole("button", { name: /Prometheus Stack/ });
-    expect(within(row).getByText("Custom values")).toBeInTheDocument();
-    expect(row).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("button", { name: /Loki/ })).toBeNull();
-
-    fireEvent.click(row);
-    const item = row.closest("li");
-    expect(item.querySelector("pre").textContent).toBe(values);
-    expect(
-      within(item).getByRole("button", { name: "Copy values" }),
-    ).toBeInTheDocument();
-    expect(item.querySelector("textarea, input")).toBeNull();
+    expect(screen.getByText("Prometheus Stack")).toBeInTheDocument();
+    expect(screen.queryByText("Custom values")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByText(/hunter2/)).toBeNull();
   });
 });

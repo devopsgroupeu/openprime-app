@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { vi } from "vitest";
 import WizardReviewStep from "../WizardReviewStep";
 import { basicFieldErrors } from "../wizard-page/basicErrors";
@@ -85,9 +85,9 @@ describe("WizardReviewStep readiness gates", () => {
     expect(screen.queryByText("Deploy key")).toBeNull();
   });
 
-  // A switched-on section states intent: its empty required field is a
-  // Basics problem, listed once, not a delivery warning.
-  it("lists a switched-on Terraform backend without a bucket under Basics", () => {
+  // As on main, a switched-on section with its required field empty does
+  // not block: Review warns about it, Basics is not in error.
+  it("warns when Terraform backend is enabled without an S3 bucket name", () => {
     renderStep({
       ...baseEnv,
       terraformBackend: {
@@ -97,12 +97,14 @@ describe("WizardReviewStep readiness gates", () => {
     });
 
     expect(
-      screen.getByText("Basics needs attention.").parentElement,
-    ).toHaveTextContent("Add a state bucket or switch this off.");
-    expect(document.querySelectorAll('[data-slot="callout"]')).toHaveLength(1);
+      screen.getByText("Delivery is incomplete.").parentElement,
+    ).toHaveTextContent(
+      "The state backend stays incomplete until you add a bucket or switch it off.",
+    );
+    expect(screen.queryByText("Basics needs attention.")).toBeNull();
   });
 
-  it("lists a switched-on git repository without a URL under Basics only", () => {
+  it("warns when a switched-on git repository has no URL", () => {
     renderStep({
       ...baseEnv,
       services: { eks: { enabled: true } },
@@ -110,8 +112,11 @@ describe("WizardReviewStep readiness gates", () => {
     });
 
     expect(
-      screen.getByText("Basics needs attention.").parentElement,
-    ).toHaveTextContent("Enter the repository URL or switch this off.");
+      screen.getByText("Delivery is incomplete.").parentElement,
+    ).toHaveTextContent(
+      "Push to git and Helm charts stay unavailable until you add the repository URL.",
+    );
+    expect(screen.queryByText("Basics needs attention.")).toBeNull();
     expect(document.querySelectorAll('[data-slot="callout"]')).toHaveLength(1);
   });
 
@@ -141,6 +146,7 @@ describe("WizardReviewStep readiness gates", () => {
 
     expect(screen.queryByText(CONSEQUENCE_NO_REPO)).not.toBeInTheDocument();
     expect(screen.queryByText(CONSEQUENCE_NO_KEY)).not.toBeInTheDocument();
+    expect(screen.queryByText("Delivery is incomplete.")).toBeNull();
     expect(
       screen.queryByText("Basics needs attention."),
     ).not.toBeInTheDocument();
@@ -250,8 +256,8 @@ describe("WizardReviewStep Helm charts", () => {
     expect(screen.queryByText("ArgoCD")).toBeNull();
   });
 
-  // Saved values are not applied yet; Review says which charts carry some.
-  it("marks the charts that have custom values", () => {
+  // OpenPrime keeps no custom values text (D-8): Review promises none.
+  it("marks no chart as having custom values", () => {
     renderStep({
       ...baseEnv,
       services: {
@@ -268,10 +274,8 @@ describe("WizardReviewStep Helm charts", () => {
         },
       },
     });
-    const row = (name) => screen.getByText(name).closest("li");
-    expect(
-      within(row("Prometheus Stack")).getByText("Custom values"),
-    ).toBeInTheDocument();
-    expect(within(row("Loki")).queryByText("Custom values")).toBeNull();
+    expect(screen.getByText("Prometheus Stack")).toBeInTheDocument();
+    expect(screen.getByText("Loki")).toBeInTheDocument();
+    expect(screen.queryByText("Custom values")).toBeNull();
   });
 });

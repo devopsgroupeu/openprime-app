@@ -14,17 +14,21 @@ import { useGuideTour } from "./useGuideTour";
 
 // A sidebar row (AppSidebar ROW): 28 px, 8 px radius, 13 px at 80 %; the
 // current step's row grows by its point line. In the sidebar card in
-// sidebar tokens, in the top bar's popover in popover tokens.
+// sidebar tokens, in the top bar's popover in popover tokens. `muted` (the
+// point line, done titles) stays AA on the row's highlight: on
+// --sidebar-accent that is the sidebar's 70 % foreground, as its labels.
 const ROW =
   "flex min-h-7 w-full items-center gap-1.5 rounded-lg px-1.5 py-1 text-left outline-none transition-[background-color] duration-(--dur-fast) focus-visible:ring-2 max-md:min-h-11";
 const TONES = {
   sidebar: {
     row: "text-sidebar-foreground/80 hover:bg-sidebar-accent focus-visible:ring-sidebar-ring data-[state=open]:bg-sidebar-accent",
     current: "bg-sidebar-accent font-medium text-sidebar-foreground",
+    muted: "text-sidebar-foreground/70",
   },
   popover: {
     row: "text-popover-foreground/80 hover:bg-accent focus-visible:ring-ring data-[state=open]:bg-accent",
     current: "bg-accent font-medium text-popover-foreground",
+    muted: "text-muted-foreground",
   },
 };
 
@@ -89,7 +93,9 @@ function StepRow({
         open={open}
         onOpenChange={(next) => setOpen(next && !clicked.current)}
         openDelay={300}
-        closeDelay={100}
+        // Radix's default: time to move the pointer across the gap onto the
+        // card (it has no grace area), so it can be hovered (WCAG 1.4.13).
+        closeDelay={300}
       >
         <HoverCardTrigger asChild>
           <button
@@ -120,13 +126,18 @@ function StepRow({
               <span
                 className={cn(
                   "block truncate",
-                  done && "text-muted-foreground line-through",
+                  done && `${TONES[tone].muted} line-through`,
                 )}
               >
                 {STEPS[step].title}
               </span>
               {pointLabel ? (
-                <span className="block truncate text-xs font-normal text-muted-foreground">
+                <span
+                  className={cn(
+                    "block truncate text-xs font-normal",
+                    TONES[tone].muted,
+                  )}
+                >
                   {pointLabel}
                 </span>
               ) : null}
@@ -153,7 +164,7 @@ function StepRow({
       </HoverCard>
       {/* What the card says, for screen readers without it. */}
       <span id={`${id}-description`} hidden>
-        {description}
+        {[description, hint, note].filter(Boolean).join(" ")}
       </span>
     </li>
   );

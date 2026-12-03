@@ -18,7 +18,6 @@ function Harness({ onSave }) {
       chartKey="prometheusStack"
       open={open}
       onOpenChange={setOpen}
-      values=""
       onSave={onSave}
     />
   );

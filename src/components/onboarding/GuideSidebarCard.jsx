@@ -13,6 +13,13 @@ import { GET_STARTED } from "./useGuidePoints";
 // explanation opens 12 px beyond the sidebar, like Langdock's task card.
 const CARD_OFFSET = 8 + 1 + 4 + 1 + 12;
 
+// In the mobile sheet a row goes away with the sheet: the highlight and the
+// dialogs give the focus back to the top bar's Get started entry (always
+// there below md), else to the main landmark.
+const persistentEntry = () =>
+  document.querySelector("[data-guide-entry]") ??
+  document.getElementById("main");
+
 /**
  * The setup guide in the sidebar footer, above the user menu (Langdock's "Get
  * started"): a card with the progress, collapsed to its header or expanded to
@@ -62,32 +69,40 @@ export default function GuideSidebarCard() {
         <ProgressBar percent={percent} />
       </button>
 
-      {/* A step that ticks says so for a moment (GuideHost sets it). */}
-      <div role="status">
-        {guide.justDone ? (
-          <p className="flex items-start gap-1.5 px-2.5 pb-2.5 text-xs">
-            <CircleCheck
-              className="mt-px size-3.5 shrink-0 text-primary"
-              aria-hidden
-            />
-            <span>
-              <span className="font-medium">{guide.justDone}</span> Next step
-              below.
-            </span>
-          </p>
-        ) : null}
-      </div>
-
       {expanded ? (
         <>
+          {/* A step that ticks says so for a moment (GuideHost sets it and
+              announces it). */}
+          {guide.justDone ? (
+            <p className="flex items-start gap-1.5 px-2.5 pb-2.5 text-xs">
+              <CircleCheck
+                className="mt-px size-3.5 shrink-0 text-primary"
+                aria-hidden
+              />
+              <span>
+                <span className="font-medium">{guide.justDone}</span> Next step
+                below.
+              </span>
+            </p>
+          ) : null}
           <GuideStepList
             id={`${id}-steps`}
             tone="sidebar"
             side={isMobile ? "top" : "right"}
             sideOffset={isMobile ? 12 : CARD_OFFSET}
             // In the mobile sheet the way leads to the page under it.
-            onGo={isMobile ? () => setOpenMobile(false) : undefined}
-            className="px-1 pb-1"
+            onGo={
+              isMobile
+                ? () => {
+                    setOpenMobile(false);
+                    return persistentEntry();
+                  }
+                : undefined
+            }
+            // Capped, so on a short screen the user menu below stays in
+            // reach; the steps scroll inside (pt-0.5 keeps the first row's
+            // focus ring clear of the edge).
+            className="max-h-[40svh] overflow-y-auto px-1 pt-0.5 pb-1"
           />
           <Link
             to={GET_STARTED}

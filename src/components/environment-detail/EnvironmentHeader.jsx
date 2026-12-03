@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Copy, Download, GitBranch, Link2, Pencil, Trash2 } from "lucide-react";
 import { EnvironmentCover } from "../EnvironmentCard";
+import { useOnboarding } from "../../contexts/OnboardingContext";
 import {
   getEffectiveStatus,
   modifiedAt,
@@ -20,6 +21,7 @@ import { guardedNavigate } from "@/components/shared/save-bar";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { cn } from "@/lib/utils";
 import {
   Tooltip,
   TooltipContent,
@@ -52,7 +54,9 @@ const Fact = ({ children }) => (
  * null). The primary follows the stored status: Generate repository until the
  * environment is generated or after a failure, Edit otherwise. Below lg (a
  * tablet with the sidebar open, a phone) only the primary stays a button; the
- * other actions move into the menu so the title keeps its room.
+ * other actions move into the menu so the title keeps its room. While the
+ * setup guide is at its push step, Push to git and Edit stay buttons at every
+ * width (as on main), so its highlight has them to point at.
  */
 const EnvironmentHeader = ({
   environment,
@@ -74,6 +78,10 @@ const EnvironmentHeader = ({
   const generateFirst = GENERATE_FIRST.has(
     statusDisplay(getEffectiveStatus(environment)).key,
   );
+  const guide = useOnboarding();
+  const guidedPush = Boolean(guide?.active && guide.current === "push");
+  // Below lg in the menu, unless the guide points at them.
+  const belowLg = guidedPush ? undefined : "max-lg:hidden";
 
   // The same next steps from Cmd+K.
   usePaletteActions({
@@ -114,15 +122,19 @@ const EnvironmentHeader = ({
             className: "lg:hidden",
           },
         ]),
-    {
-      label: "Push to git",
-      icon: GitBranch,
-      onSelect: onPush,
-      disabled: busy || !canPush,
-      hint: canPush ? undefined : NO_GIT,
-      className: "lg:hidden",
-    },
-    ...(generateFirst
+    ...(guidedPush
+      ? []
+      : [
+          {
+            label: "Push to git",
+            icon: GitBranch,
+            onSelect: onPush,
+            disabled: busy || !canPush,
+            hint: canPush ? undefined : NO_GIT,
+            className: "lg:hidden",
+          },
+        ]),
+    ...(generateFirst && !guidedPush
       ? [
           {
             label: "Edit",
@@ -196,7 +208,7 @@ const EnvironmentHeader = ({
               )}
               {running === "generate" ? "Generating..." : "Generate repository"}
             </Button>
-            <span className="flex max-lg:hidden">
+            <span className={cn("flex", belowLg)}>
               {canPush ? (
                 pushButton
               ) : (
@@ -218,7 +230,7 @@ const EnvironmentHeader = ({
             <Button
               variant={generateFirst ? "secondary" : "default"}
               asChild
-              className={generateFirst ? "max-lg:hidden" : undefined}
+              className={generateFirst ? belowLg : undefined}
               data-guide="edit-button"
             >
               <Link to={editHref}>

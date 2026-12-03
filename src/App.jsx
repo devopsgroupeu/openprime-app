@@ -54,20 +54,16 @@ function AppContent() {
   // A quiet reload, without the list's loading state: when the list opens
   // again (a job may have ended after its page closed) and from the setup
   // guide (a push made on the detail page ticks its push step, a tab the
-  // user comes back to). The list it has stays up meanwhile; a failure only
-  // shows when there is nothing to show.
+  // user comes back to). As on main, a failure keeps what is on screen: only
+  // the first load and Retry set the list's error (and with it hide the
+  // guide), so a blip on a tab switch closes no dialog. A reload that works
+  // clears an error left by the first load.
   const refreshEnvironments = async () => {
     try {
       setEnvironments(await authService.get("/environments"));
       setLoadError(null);
     } catch (error) {
       console.error("Failed to reload environments:", error);
-      if (environments.length === 0) {
-        setLoadError({
-          message: serverMessage(error),
-          requestId: error.requestId,
-        });
-      }
     }
   };
 

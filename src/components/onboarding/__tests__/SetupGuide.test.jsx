@@ -167,6 +167,9 @@ async function clickStep(title) {
   fireEvent.click(row);
   return row;
 }
+// What the polite status regions say.
+const announced = () =>
+  screen.getAllByRole("status").map((region) => region.textContent);
 // The highlight's card next to the element it rings.
 const findHighlight = (name, options) =>
   screen.findByRole("dialog", { name }, options);
@@ -383,10 +386,36 @@ describe("Setup guide", () => {
     await waitFor(() =>
       expect(currentRow(card)).toHaveTextContent("Describe your environment"),
     );
-    expect(within(card).getByRole("status")).toHaveTextContent(
-      "Repository ready.",
+    expect(card).toHaveTextContent("Repository ready. Next step below.");
+    // Read out from GuideHost, which is there on every screen.
+    expect(announced()).toContain(
+      "Repository ready. Next step: Describe your environment.",
     );
     expect(saved).toEqual([{ onboarding: { repoUrl: REPO } }]);
+  });
+
+  // Collapsed there are no steps below: the card says nothing, the tick is
+  // still read out.
+  it("announces a tick without a line in the collapsed card", async () => {
+    serve({ credentials: KEY, onboarding: { collapsed: true } });
+    renderGuide({ path: "/get-started" });
+    const card = await findCard();
+
+    const step = await pageStep("Create an empty repository on GitHub");
+    fireEvent.change(
+      within(step).getByLabelText(
+        /Created it\? Paste the address from your browser/,
+      ),
+      { target: { value: "https://github.com/acme/infra" } },
+    );
+    fireEvent.click(within(step).getByRole("button", { name: "Continue" }));
+
+    await waitFor(() =>
+      expect(announced()).toContain(
+        "Repository ready. Next step: Describe your environment.",
+      ),
+    );
+    expect(card).not.toHaveTextContent("Next step below.");
   });
 
   it("says what to copy when the pasted text is not an address", async () => {
@@ -649,6 +678,32 @@ describe("Setup guide", () => {
     ).not.toBeInTheDocument();
   });
 
+  // On the highlighted row (bg-sidebar-accent) muted-foreground is below AA
+  // in light: the card's muted lines are the sidebar's 70 % foreground.
+  it("draws the point line and done titles in the sidebar's muted text", async () => {
+    serve({ credentials: KEY });
+    renderGuide({
+      environments: [
+        { id: "env-1", git_repository: { url: REPO }, last_push_status: null },
+      ],
+      path: "/environments/env-1",
+      page: (
+        <button type="button" data-guide="push-button">
+          Push to git
+        </button>
+      ),
+    });
+    const card = await findCard();
+    await waitFor(() =>
+      expect(currentRow(card)).toHaveTextContent("Click Push to git"),
+    );
+    const point = within(currentRow(card)).getByText("Click Push to git");
+    expect(point).toHaveClass("text-sidebar-foreground/70");
+    expect(point).not.toHaveClass("text-muted-foreground");
+    const done = within(card).getByText("Connect your AWS account");
+    expect(done).toHaveClass("text-sidebar-foreground/70", "line-through");
+  });
+
   it("marks done steps and links to all of them", async () => {
     serve({ credentials: KEY });
     renderGuide();
@@ -687,7 +742,10 @@ describe("Setup guide: hover explains, click shows the way", () => {
     const row = await stepRow("Create an empty repository on GitHub");
     const description =
       "Your infrastructure code will live there. Create it empty and private.";
-    expect(row).toHaveAccessibleDescription(description);
+    // Everything the card says: the description and the step's note.
+    expect(row).toHaveAccessibleDescription(
+      `${description} Already have one? Paste its address instead. Files with the same name, such as README.md, get replaced.`,
+    );
 
     fireEvent.pointerOver(row);
     const explained = (await screen.findByText("Step 2 of 5")).closest(
@@ -699,8 +757,11 @@ describe("Setup guide: hover explains, click shows the way", () => {
     // Read only.
     expect(within(explained).queryByRole("button")).not.toBeInTheDocument();
     expect(within(explained).queryByRole("link")).not.toBeInTheDocument();
-    // React's pointer leave comes from pointerout.
+    // React's pointer leave comes from pointerout. The card waits 300 ms
+    // before it closes: time to move the pointer across the gap onto it.
     fireEvent.pointerOut(row);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(screen.getByText("Step 2 of 5")).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByText("Step 2 of 5")).not.toBeInTheDocument(),
     );
@@ -1042,6 +1103,16 @@ describe("Setup guide in the shell", () => {
     ).not.toBeInTheDocument();
   });
 
+  // On a short screen the user menu below the card stays in reach: the
+  // steps scroll inside a cap.
+  it("caps the card's step list so the user menu stays on screen", async () => {
+    serve({ credentials: KEY });
+    renderShell({ sidebarOpen: true });
+
+    const list = (await findCard()).querySelector("ol");
+    expect(list).toHaveClass("max-h-[40svh]", "overflow-y-auto");
+  });
+
   it("opens the current step from the top bar while the sidebar is hidden", async () => {
     serve({ credentials: KEY });
     renderShell({ sidebarOpen: false });
@@ -1092,5 +1163,45 @@ describe("Setup guide in the shell", () => {
     );
     // The focus waits on the entry the popover came from.
     expect(entry).toHaveFocus();
+  });
+
+  // Below md the card is in a sheet that closes when a row is tapped: the
+  // dialog the row opened gives the focus to the top bar's entry, not to the
+  // row that went away with the sheet.
+  describe("on a phone", () => {
+    const desktopWidth = window.innerWidth;
+    beforeEach(() => {
+      window.innerWidth = 390;
+    });
+    afterEach(() => {
+      window.innerWidth = desktopWidth;
+    });
+
+    it("gives the focus to the top bar's entry when the AWS dialog closes", async () => {
+      serve();
+      renderShell({ sidebarOpen: true });
+      const entry = await screen.findByRole("button", {
+        name: "Get started, 0 of 5 done",
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Show sidebar" }));
+      const sheet = await screen.findByRole("dialog");
+      const row = within(sheet).getByRole("button", {
+        name: /Connect your AWS account/,
+      });
+      row.focus();
+      fireEvent.click(row);
+
+      const aws = await screen.findByRole("dialog", {
+        name: "Connect your AWS account",
+      });
+      await waitFor(() => expect(row).not.toBeInTheDocument());
+      fireEvent.keyDown(aws, { key: "Escape" });
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("dialog", { name: "Connect your AWS account" }),
+        ).toBeNull(),
+      );
+      await waitFor(() => expect(entry).toHaveFocus());
+    });
   });
 });

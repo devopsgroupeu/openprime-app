@@ -205,8 +205,8 @@ describe("HelmChartsStep count", () => {
   });
 });
 
-// Custom values: a YAML string kept under helmCharts.<chart>.values, with
-// customValues: true. Generation does not read it yet.
+// Custom values, as on main (D-7, D-8): Save marks the chart customValues:
+// true; the YAML text is checked but never kept.
 describe("HelmChartsStep custom values", () => {
   const withCharts = (helmCharts) => {
     const initial = envWith("eks");
@@ -232,19 +232,19 @@ describe("HelmChartsStep custom values", () => {
     fireEvent.click(
       within(dialog()).getByRole("button", { name: "Save values" }),
     );
+  const open = (name) =>
+    fireEvent.click(
+      screen.getByRole("button", { name: `Add custom values for ${name}` }),
+    );
 
-  it("saves the values of an enabled chart and shows them when reopened", async () => {
+  it("marks an enabled chart and keeps no text", async () => {
     const charts = renderCharts({
       prometheusStack: { enabled: true, customValues: false },
     });
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Add custom values for Prometheus Stack",
-      }),
-    );
+    open("Prometheus Stack");
     expect(dialog()).toHaveAccessibleName("Prometheus Stack");
     expect(dialog()).toHaveAccessibleDescription(
-      "These values are saved with the environment, but generated repositories do not apply them yet.",
+      "OpenPrime does not keep these values yet. Save marks the chart as customized; generated repositories use its defaults, so edit its values file after the push.",
     );
     expect(editor()).toHaveValue("");
 
@@ -255,17 +255,47 @@ describe("HelmChartsStep custom values", () => {
     expect(charts().prometheusStack).toEqual({
       enabled: true,
       customValues: true,
-      values: "grafana:\n  replicas: 2",
     });
     const row = screen.getByText("Prometheus Stack").closest("li");
-    expect(within(row).getByText("Custom values")).toBeInTheDocument();
+    expect(within(row).queryByText("Custom values")).toBeNull();
 
-    fireEvent.click(
-      within(row).getByRole("button", {
-        name: "Edit values for Prometheus Stack",
-      }),
-    );
-    expect(editor()).toHaveValue("grafana:\n  replicas: 2");
+    open("Prometheus Stack");
+    expect(editor()).toHaveValue("");
+  });
+
+  // Main's Save marked the chart whatever the textarea held.
+  it("marks the chart when Save is pressed without text", async () => {
+    const charts = renderCharts({
+      prometheusStack: { enabled: true, customValues: false },
+    });
+    open("Prometheus Stack");
+    save();
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(charts().prometheusStack).toEqual({
+      enabled: true,
+      customValues: true,
+    });
+  });
+
+  // An entry stored with a text by an earlier client loses it on Save.
+  it("drops a stored values text when it marks the chart", async () => {
+    const charts = renderCharts({
+      prometheusStack: {
+        enabled: true,
+        customValues: true,
+        values: "grafana:\n  replicas: 2",
+      },
+    });
+    open("Prometheus Stack");
+    expect(editor()).toHaveValue("");
+    save();
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(charts().prometheusStack).toEqual({
+      enabled: true,
+      customValues: true,
+    });
   });
 
   // An unavailable chart has a disabled switch; stored on, it still gets no
@@ -287,20 +317,13 @@ describe("HelmChartsStep custom values", () => {
     expect(
       screen.queryByRole("button", { name: /custom values for/i }),
     ).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: /edit values for/i }),
-    ).toBeNull();
   });
 
   it("blocks invalid YAML with its line and keeps the dialog open", async () => {
     const charts = renderCharts({
       prometheusStack: { enabled: true, customValues: false },
     });
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Add custom values for Prometheus Stack",
-      }),
-    );
+    open("Prometheus Stack");
     type("grafana:\n  replicas: 2\n bad: x");
     save();
 
@@ -316,11 +339,7 @@ describe("HelmChartsStep custom values", () => {
     const charts = renderCharts({
       prometheusStack: { enabled: true, customValues: false },
     });
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Add custom values for Prometheus Stack",
-      }),
-    );
+    open("Prometheus Stack");
     type("- grafana\n- alertmanager");
     save();
 
@@ -337,11 +356,7 @@ describe("HelmChartsStep custom values", () => {
     const charts = renderCharts({
       prometheusStack: { enabled: true, customValues: false },
     });
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Add custom values for Prometheus Stack",
-      }),
-    );
+    open("Prometheus Stack");
     type(`note: ${"x".repeat(70 * 1024)}`);
     save();
 
@@ -353,125 +368,44 @@ describe("HelmChartsStep custom values", () => {
     expect(charts()).toBeUndefined();
   });
 
-  it("clears values: no values key and customValues off", async () => {
-    const charts = renderCharts({
-      prometheusStack: {
-        enabled: true,
-        customValues: true,
-        values: "grafana:\n  replicas: 2",
-      },
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Edit values for Prometheus Stack" }),
-    );
-    fireEvent.click(
-      within(dialog()).getByRole("button", { name: "Clear values" }),
-    );
-    expect(editor()).toHaveValue("");
-    save();
-
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(charts().prometheusStack).toEqual({
-      enabled: true,
-      customValues: false,
-    });
-    expect(
-      screen.getByRole("button", {
-        name: "Add custom values for Prometheus Stack",
-      }),
-    ).toBeInTheDocument();
-  });
-
-  // Loki's default entry carries customValues: true without values; saving
-  // an untouched editor must not rewrite it (or dirty the wizard).
-  it("changes nothing when Save is pressed without a change", async () => {
-    const charts = renderCharts({
-      loki: { enabled: true, customValues: true },
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add custom values for Loki" }),
-    );
-    save();
-
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(charts()).toBeUndefined();
-  });
-
-  // Stored by another client with a trailing newline: still untouched.
-  it("leaves stored values as they are when Save is pressed without a change", async () => {
-    const charts = renderCharts({
-      prometheusStack: {
-        enabled: true,
-        customValues: true,
-        values: "grafana:\n  replicas: 2\n",
-      },
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Edit values for Prometheus Stack" }),
-    );
-    save();
-
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(charts()).toBeUndefined();
-  });
-
-  it("offers Clear values only when the chart has values", () => {
-    renderCharts({ prometheusStack: { enabled: true, customValues: false } });
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Add custom values for Prometheus Stack",
-      }),
-    );
+  it("offers no Clear values: there is no text to clear", () => {
+    renderCharts({ prometheusStack: { enabled: true, customValues: true } });
+    open("Prometheus Stack");
     expect(
       within(dialog()).queryByRole("button", { name: "Clear values" }),
     ).toBeNull();
   });
 
-  it("discards unsaved text on Cancel", async () => {
+  it("changes nothing on Cancel", async () => {
     const charts = renderCharts({
-      prometheusStack: {
-        enabled: true,
-        customValues: true,
-        values: "grafana:\n  replicas: 2",
-      },
+      prometheusStack: { enabled: true, customValues: false },
     });
-    const edit = () =>
-      fireEvent.click(
-        screen.getByRole("button", {
-          name: "Edit values for Prometheus Stack",
-        }),
-      );
-    edit();
+    open("Prometheus Stack");
     type("grafana:\n  replicas: 5");
     fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(charts()).toBeUndefined();
-    edit();
-    expect(editor()).toHaveValue("grafana:\n  replicas: 2");
+    open("Prometheus Stack");
+    expect(editor()).toHaveValue("");
   });
 
-  it("keeps a chart's values through a preset", () => {
+  // As on main: a preset and Clear all write { enabled, customValues: false }.
+  it("rebuilds a marked chart's entry through a preset", () => {
     const charts = renderCharts({
-      prometheusStack: {
-        enabled: false,
-        customValues: true,
-        values: "grafana:\n  replicas: 2",
-      },
+      prometheusStack: { enabled: false, customValues: true },
     });
     fireEvent.click(screen.getByRole("button", { name: "Monitoring stack" }));
     expect(charts().prometheusStack).toEqual({
       enabled: true,
-      customValues: true,
-      values: "grafana:\n  replicas: 2",
+      customValues: false,
     });
     expect(charts().loki).toEqual({ enabled: true, customValues: false });
   });
 
-  it("keeps a chart's values through Clear all and a switch off and on", () => {
-    const values = "grafana:\n  replicas: 2";
+  it("keeps the mark through a switch off and on", () => {
     const charts = renderCharts({
-      prometheusStack: { enabled: true, customValues: true, values },
+      prometheusStack: { enabled: true, customValues: true },
     });
     const install = () =>
       screen.getByRole("switch", { name: "Install Prometheus Stack" });
@@ -480,28 +414,16 @@ describe("HelmChartsStep custom values", () => {
     expect(charts().prometheusStack).toEqual({
       enabled: false,
       customValues: true,
-      values,
     });
-    expect(
-      screen.queryByRole("button", {
-        name: "Edit values for Prometheus Stack",
-      }),
-    ).toBeNull();
     fireEvent.click(install());
     expect(
-      screen.getByRole("button", { name: "Edit values for Prometheus Stack" }),
+      screen.getByRole("button", {
+        name: "Add custom values for Prometheus Stack",
+      }),
     ).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
-    expect(charts().prometheusStack).toEqual({
-      enabled: false,
-      customValues: true,
-      values,
-    });
   });
 
-  // Charts without values: the preset and Clear all build exactly the entries
-  // they built before custom values were kept.
+  // The preset and Clear all build exactly the entries main built.
   it("builds the same entries as before for charts without values", () => {
     const defaults = generateDefaultHelmChartsConfig("eks");
     const charts = renderCharts(defaults);

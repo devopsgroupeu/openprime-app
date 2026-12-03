@@ -32,23 +32,23 @@ Users are engineers setting up AWS infrastructure. The UI must feel calm, dense 
 6. Technical values (ids, regions, prefixes, URLs) are visible but secondary: `font-mono text-xs`,
    with a copy button where people need them.
 
-| Id   | Decision (do not reopen)                                                                                                                                                                                                                                                          |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D-1  | Every signed-in screen is a page of the one shell (`AppLayout`: sidebar, top bar, content area). Only the content area changes; the wizard, the catalog wait, Not found and a page crash render inside it. Only the screens before sign-in are full screen (`FullScreenState`).   |
-| D-2  | The sidebar is always there, a neutral grey from the page ramp (`--sidebar`), never a brand tint. Users may hide it (offcanvas, Cmd/Ctrl+B); below md it is a Sheet. While hidden, the top bar shows "Show sidebar" and "New environment".                                        |
-| D-3  | The wizard is a normal shell page (`/environments/create`, `/environments/:id/edit`) with no top bar of its own: draft status, Start over, Aura and Cancel go into the shell top bar through `TopBarActions`.                                                                     |
-| D-4  | The cover gradient (`CoverGradient`) is the only decorative gradient: environment cards and the detail header, picked from the environment id, decorative only. Its round provider avatar is 40 px so the AWS wordmark stays legible.                                             |
-| D-5  | Logos are official files, never recolored: chart and git logos only through `LogoTile` on the white `--logo-tile`, AWS services through `ServiceIcon`, providers through `ProviderIcon`. Sources and terms: `public/assets/chart-logos/README.md`.                                |
-| D-6  | Aura is shown with the OpenPrime AI mark (`AuraMark`), the brand file unchanged, animated only while Aura answers. No filled teal Aura surface, no white mark.                                                                                                                    |
-| D-7  | The backend contract is fixed: UI work adds no endpoint and no payload field. UX additions (search, filters, sort, detail tabs, palette, copy buttons, type-to-confirm, unsaved guard) are frontend-only.                                                                         |
-| D-8  | Helm custom values are saved (`services.<k8s>.helmCharts.<chart>.values` plus `customValues: true`) but generated repositories do not apply them yet. Every surface that shows them says so.                                                                                      |
-| D-9  | Roadmap items are disabled cards with a "Roadmap" badge, never working controls: the Azure, Google Cloud and On-premises provider cards and the eight industry and compliance presets.                                                                                            |
-| D-10 | A status is the outcome of the last job: Ready, Failed, Not generated, Processing (`statusDisplay`). OpenPrime generates code and never deploys: no "Running" or "Deployed".                                                                                                      |
-| D-11 | One job at a time per environment page (generate, push or the ZIP download); Push asks first; a failure shows in the inline job Callout with Try again, never also in a toast. The primary button is "Generate repository" for Not generated and Failed, "Edit" otherwise.        |
-| D-12 | Deleting an environment is type-to-confirm and says what is not touched (AWS resources, the state bucket, code already pushed).                                                                                                                                                   |
-| D-13 | Create is allowed with incomplete delivery; Review says what stays unavailable. A git or state-backend section switched on with an empty required field is a Basics error. Edit mode locks the name and resource prefix; an existing state bucket can only change to another one. |
-| D-14 | Breadcrumbs only from depth 2 (detail, wizard); list and settings pages have none; below sm the first crumb is dropped.                                                                                                                                                           |
-| D-15 | No illustrations in empty states, no emoji anywhere in the UI.                                                                                                                                                                                                                    |
+| Id   | Decision (do not reopen)                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D-1  | Every signed-in screen is a page of the one shell (`AppLayout`: sidebar, top bar, content area). Only the content area changes; the wizard, the catalog wait, Not found and a page crash render inside it. Only the screens before sign-in are full screen (`FullScreenState`).                                                                                                                                                                                      |
+| D-2  | The sidebar is always there, a neutral grey from the page ramp (`--sidebar`), never a brand tint. Users may hide it (offcanvas, Cmd/Ctrl+B); below md it is a Sheet. While hidden, the top bar shows "Show sidebar" and "New environment".                                                                                                                                                                                                                           |
+| D-3  | The wizard is a normal shell page (`/environments/create`, `/environments/:id/edit`) with no top bar of its own: draft status, Start over, Aura and Cancel go into the shell top bar through `TopBarActions`.                                                                                                                                                                                                                                                        |
+| D-4  | The cover gradient (`CoverGradient`) is the only decorative gradient: environment cards and the detail header, picked from the environment id, decorative only. Its round provider avatar is 40 px so the AWS wordmark stays legible.                                                                                                                                                                                                                                |
+| D-5  | Logos are official files, never recolored: chart and git logos only through `LogoTile` on the white `--logo-tile`, AWS services through `ServiceIcon`, providers through `ProviderIcon`. Sources and terms: `public/assets/chart-logos/README.md`.                                                                                                                                                                                                                   |
+| D-6  | Aura is shown with the OpenPrime AI mark (`AuraMark`), the brand file unchanged, animated only while Aura answers. No filled teal Aura surface, no white mark.                                                                                                                                                                                                                                                                                                       |
+| D-7  | The backend contract is fixed: UI work adds no endpoint and no payload field. UX additions (search, filters, sort, detail tabs, palette, copy buttons, type-to-confirm, unsaved guard) are frontend-only.                                                                                                                                                                                                                                                            |
+| D-8  | Helm custom values are not kept, as on main: the values dialog checks the YAML and marks the chart `customValues: true`; the text is never sent or saved (D-7), and create and save drop a `values` text an earlier client stored. Generated repositories use the chart defaults; the Helm step and the dialog say so.                                                                                                                                               |
+| D-9  | Roadmap items are disabled cards with a "Roadmap" badge, never working controls: the Azure, Google Cloud and On-premises provider cards and the eight industry and compliance presets.                                                                                                                                                                                                                                                                               |
+| D-10 | A status is the outcome of the last job: Ready, Failed, Not generated, Processing (`statusDisplay`). OpenPrime generates code and never deploys: no "Running" or "Deployed".                                                                                                                                                                                                                                                                                         |
+| D-11 | One job at a time per environment page (generate, push or the ZIP download); Push asks first; a failure shows in the inline job Callout with Try again, never also in a toast. The primary button is "Generate repository" for Not generated and Failed, "Edit" otherwise.                                                                                                                                                                                           |
+| D-12 | Deleting an environment is type-to-confirm and says what is not touched (AWS resources, the state bucket, code already pushed).                                                                                                                                                                                                                                                                                                                                      |
+| D-13 | Create and Save are allowed with incomplete delivery, as on main; Review says what stays unavailable. Only the name, resource prefix, provider, region and an invalid domain block Basics. A git or state-backend section switched on with an empty required field is a delivery gap: Review warns, it never blocks. Edit mode locks the name and resource prefix; an existing state bucket shows read-only, and Change offers another existing bucket or a new one. |
+| D-14 | Breadcrumbs only from depth 2 (detail, wizard); list and settings pages have none; below sm the first crumb is dropped.                                                                                                                                                                                                                                                                                                                                              |
+| D-15 | No illustrations in empty states, no emoji anywhere in the UI.                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 ## 3. Tokens
 
@@ -360,8 +360,8 @@ shadow-lg`, the menus' motion. Only the setup guide's top bar entry uses it (its
   overlay returns focus to its opener (`src/lib/focus-return.js`).
 - `HoverCard` (`ui/hover-card.jsx`, Radix): the popover's surface and motion
   (`z-50 w-64 rounded-xl border bg-popover p-4 shadow-lg`), opened by hover and keyboard focus
-  with a delay. Read only: nothing to click inside, and what it says is also the trigger's
-  `aria-describedby`. Only the setup guide's step explanations use it (6.4a).
+  with a delay and closing 300 ms after the pointer leaves (Radix has no grace area). Read only:
+  nothing to click inside, and what it says is also the trigger's `aria-describedby`. Only the setup guide's step explanations use it (6.4a).
 
 ### 5.5 Tooltips, Kbd, tabs, filter tabs
 
@@ -415,7 +415,7 @@ shadow-lg`, the menus' motion. Only the setup guide's top bar entry uses it (its
 | `neutral`   | `bg-muted text-muted-foreground`                             | Processing (`Spinner size-3`), Not generated, Unavailable |
 | `attention` | `bg-warning/10 text-foreground [&>svg]:text-warning`         | "Needs VPC", "Needs attention" (`TriangleAlert`)          |
 | `error`     | `bg-destructive/10 text-foreground [&>svg]:text-destructive` | Failed                                                    |
-| `info`      | `bg-info/10 text-foreground [&>svg]:text-info`               | "Custom values" (`FileCode`)                              |
+| `info`      | `bg-info/10 text-foreground [&>svg]:text-info`               | Unused for now                                            |
 | `tag`       | `rounded-md bg-muted font-normal text-muted-foreground`      | "Default", "Roadmap", chart versions (`font-mono`)        |
 
 Statuses only through `StatusBadge` (`ui/status-badge.jsx`, drawing `StatusPill` from
@@ -612,7 +612,9 @@ Skeletons: `ListPageSkeleton`, `DetailPageSkeleton`, `SettingsPageSkeleton tab` 
 - Header: "Generate repository" (`Download`), secondary "Push to git" (`GitBranch`), "Edit"
   (`Pencil`); primary per D-11. Without a git URL, Push is disabled with "Add a git repository in
   Edit > Basics to push." (tooltip, or `hint` in the menu). Menu: job actions below lg, Copy
-  environment ID, Copy link, Delete environment (disabled while a job runs).
+  environment ID, Copy link, Delete environment (disabled while a job runs). While the setup guide
+  is at its push step, Push to git and Edit stay buttons at every width (as on main) and leave the
+  menu, so the guide's highlight can ring them.
 - Jobs: `POST /environments/:id/generate` or `/push` with `X-Async-Jobs: true`, then poll
   `/jobs/:jobId` (2 s, 5 s, then 10 s). While one runs every job button is disabled, the label reads
   "Generating..." or "Pushing..." and the status Processing; afterwards the page re-reads the
@@ -626,8 +628,7 @@ Skeletons: `ListPageSkeleton`, `DetailPageSkeleton`, `SettingsPageSkeleton tab` 
   asks "Leave this page?" ("Stay on page" / "Leave"); switching tabs does not.
 - Tabs: Overview (Services, Helm charts with EKS, Last generated, Last pushed; Delivery facts; the
   first five services), Services (expandable rows with summaries such as "PostgreSQL, t3.medium, 100
-  GB"), Helm charts (logo, chart id, namespace, version; custom values read-only in a `CodeBlock` with
-  the D-8 note), Configuration (Basics facts with copy, Git repository with "Rotate key", Terraform
+  GB"), Helm charts (logo, chart id, namespace, version; no custom values, D-8), Configuration (Basics facts with copy, Git repository with "Rotate key", Terraform
   state, the JSON / YAML configuration file, Danger zone).
 
 ### 6.3 Wizard
@@ -643,8 +644,13 @@ Skeletons: `ListPageSkeleton`, `DetailPageSkeleton`, `SettingsPageSkeleton tab` 
   (each with a `Switch` as its section action; switched on, Git repository opens with `GitFlow`:
   OpenPrime, push, the repository's logo, and pull, Argo CD only with EKS, as `LogoTile`s on a
   `bg-muted/60` band with one text alternative), and the disabled presets ("They do not change the
-  generated infrastructure yet."). One error list (`wizard-page/basicErrors.js`) shows under the
-  fields, gates Continue and Create, marks the stepper and is listed on Review.
+  generated infrastructure yet."). A new wizard starts in the provider's default region (as on
+  main, the Settings preference is not read). `wizard-page/basicErrors.js`: `basicFieldErrors`
+  (name, resource prefix, provider, region, an invalid domain) show under the fields, gate
+  Continue, Create and Save, mark the stepper and are listed on Review; `deliveryGaps` (a
+  switched-on state backend without a bucket, git without a URL; D-13) never block: Review warns
+  about them, and they show under their fields while the errors are shown (after a blocked
+  Continue, or Review's "Go to Basics").
 - Services (`modals/wizard/ServicesConfigStep.jsx`, `DynamicServiceConfig.jsx`): search, "N of M
   enabled", a "Service actions" menu (Enable all, Disable all), category `FilterTabs`, a
   `SettingsSection` per category. Row: `ServiceIcon`, name (a stretched trigger once on), "Needs
@@ -655,18 +661,26 @@ Skeletons: `ListPageSkeleton`, `DetailPageSkeleton`, `SettingsPageSkeleton tab` 
   catalog offers and focuses the step heading.
 - Helm charts (`modals/wizard/HelmChartsStep.jsx`, `HelmChartsSelector.jsx`): "Deploys to Amazon EKS
   in <name>. Argo CD and Karpenter are always installed.", "N selected" + "Clear all", the D-8 info
-  callout, then a collapsible card per category (open while it holds a selection; closed it shows the
-  logos and "N of M") with rows: logo, name, chart id, version, "Custom values", ghost xs "Add custom
-  values" or "Edit values", `Switch` "Install <chart>". Implicit charts are never listed.
+  callout ("Charts are generated with their default values. Custom values are not kept yet: edit a
+  chart's values file in the generated repository."), then a collapsible card per category (open
+  while it holds a selection; closed it shows the logos and "N of M") with rows: logo, name, chart
+  id, version, ghost xs "Add custom values" (once on), `Switch` "Install <chart>". A preset and
+  Clear all write `{ enabled, customValues: false }`, as main did. Implicit charts are never listed.
 - Helm values (`modals/wizard/HelmValuesDialog.jsx`, `size="lg"`): logo, name, `repository/chart`,
-  the D-8 sentence, a mono `h-72` textarea, "YAML, as in the chart's values.yaml. Up to 64 KB.". Save
-  checks size, syntax, one document and a mapping, then shows "Line N: ..." with the cursor there.
-  Footer: ghost "Clear values" (left), ghost "Cancel", primary "Save values". Escape discards.
+  the D-8 sentence ("OpenPrime does not keep these values yet. Save marks the chart as customized;
+  generated repositories use its defaults, so edit its values file after the push."), a mono `h-72`
+  textarea, empty on every open, "YAML, as in the chart's values.yaml. Up to 64 KB.". Save checks
+  size, syntax, one document and a mapping (shows "Line N: ..." with the cursor there), then marks
+  the chart `customValues: true` and drops the text. Footer: ghost "Cancel", primary "Save
+  values". Escape discards.
 - Review (`WizardReviewStep.jsx`): problems first ("Basics needs attention." and "Services need
-  attention." with "Go to Basics" / "Go to Services"; the warning "Delivery is incomplete."), then
-  Basics, Services (N), Helm charts (N) and Delivery, each with a ghost sm "Edit"; empty values "-".
+  attention." with "Go to Basics" / "Go to Services"; the warning "Delivery is incomplete." with
+  what stays unavailable: git off or without a URL, no deploy key, a state backend without a
+  bucket), then Basics, Services (N), Helm charts (N) and Delivery, each with a ghost sm "Edit";
+  empty values "-".
 - Drafts (create only) save per user on every change, without secrets (`src/utils/wizardDraft.js`).
-  "Start over" asks first when services are enabled; Cancel leaves without asking ("Draft saved.
+  "Start over" asks first when services are enabled; in the setup guide it repeats the guide's
+  prefill and clears the old key's "copied" and "added on GitHub" ticks. Cancel leaves without asking ("Draft saved.
   Resume it from New environment."); edit mode asks "Discard changes?" when edited. Success toasts
   "Created <name>." or "Saved changes to <name>.".
 
@@ -715,14 +729,18 @@ Skeletons: `ListPageSkeleton`, `DetailPageSkeleton`, `SettingsPageSkeleton tab` 
   surface and the tests. The context also holds what the surfaces share: `justDone`,
   `deployGuideOpen`, `targetFound` and the highlight (`showing`, `showOn`, `shownPoint`, started by
   `showWhere(from, path)` and ended by `endShowing(refocus)`). The guide is `active` while it is
-  ready and a step is left; it is never ready while the environment list failed to load.
+  ready and a step is left; it is never ready while the environment list failed to load (the first
+  load or Retry). A failed quiet reload (a tab coming back, the list page) changes nothing, as on
+  main, so it neither hides the guide nor closes its dialogs.
 - Surfaces (Langdock's "Get started", without points or ranks): the sidebar card, the top bar entry
   while the sidebar is hidden, and the page `/get-started`. The card and the entry list the five
   steps with the same rows (`GuideStepList.jsx`): hovering or focusing a row explains its step,
   clicking it shows the way there. `GuideHost` (`AppLayout`) mounts the highlight, the AWS dialog
   ("Connect AWS") and the deploy guide ("Show me how") once; the others open them through the
-  context. `GuideHost` also notices a step ticking: `justDone` holds its `doneText` for 8 s, and the
-  last one ends the guide with the toast "Your first environment is set up.". `useGuidePoints` works
+  context. `GuideHost` also notices a step ticking: `justDone` holds its `doneText` for 8 s, read
+  out from GuideHost's sr-only `role="status"` region (always mounted while the guide runs, on every
+  screen: "<doneText> Next step: <title>."), and the last one ends the guide with the toast "Your
+  first environment is set up.". `useGuidePoints` works
   out the current step's points on this page for all of them.
 - Sidebar card (`GuideSidebarCard.jsx`, in `SidebarFooter` above the user menu, only while active):
   a `section` named "Get started", `rounded-lg border bg-card text-sm` (the card is a step lighter
@@ -731,16 +749,19 @@ Skeletons: `ListPageSkeleton`, `DetailPageSkeleton`, `SettingsPageSkeleton tab` 
   (`guide.collapsed`, saved): "Get started" (`font-semibold`), "N% done" (`text-xs
 text-muted-foreground tabular-nums`), a `ChevronRight` turned `rotate-90` while expanded, and a
   `h-1.5 rounded-full bg-border` bar with a `bg-primary` fill (width set inline, not animated).
-  Under it a `role="status"` region, always mounted, shows "<doneText> Next step below." with a
-  `text-primary` `CircleCheck` while `justDone` is set. Expanded: the five steps as sidebar rows
+  Expanded: while `justDone` is set, "<doneText> Next step below." with a `text-primary`
+  `CircleCheck` (visible only; GuideHost announces it), then the five steps as sidebar rows
   (`min-h-7 gap-1.5 rounded-lg px-1.5 py-1`, `hover:bg-sidebar-accent`, `max-md:min-h-11`), titles
-  truncated; the current row `bg-sidebar-accent font-medium` with `aria-current="step"` and a second
-  muted `text-xs` line, its current point on this page ("Name it", "Open the AWS terminal"); done
-  titles `line-through text-muted-foreground`. Markers (`StepIcon.jsx`): done is a `bg-primary`
+  truncated, in a list capped at `max-h-[40svh]` that scrolls inside (`overflow-y-auto pt-0.5`), so
+  the user menu below stays on a short screen; the current row `bg-sidebar-accent font-medium` with
+  `aria-current="step"` and a second `text-xs` line, its current point on this page ("Name it",
+  "Open the AWS terminal"); done titles `line-through`. The muted lines are
+  `text-sidebar-foreground/70` in the card (`text-muted-foreground` is 4.0:1 on `sidebar-accent` in
+  light) and `text-muted-foreground` in the popover. Markers (`StepIcon.jsx`): done is a `bg-primary`
   circle with a check, named "Done"; to do a muted `CircleDashed`. Last a `border-t` link "View all
   steps" with `ArrowRight` to `/get-started` (it also closes the mobile sheet).
 - Explanation (hover and keyboard focus on a row): a `HoverCard` (5.4) opens after 300 ms and
-  closes 100 ms after the pointer or the focus leaves: `w-72 max-w-[calc(100vw-2rem)] text-sm`, a
+  closes 300 ms after the pointer or the focus leaves (time to cross the gap onto it): `w-72 max-w-[calc(100vw-2rem)] text-sm`, a
   neutral `Badge` "Step N of 5", the title (`font-semibold`), the description (muted), the note
   (`text-xs`); for the current step on its own page the description is the wizard's "One form in N
   parts. You are in part N: <part>." and its "go back" hint follows (`text-xs font-medium`).
@@ -748,8 +769,9 @@ text-muted-foreground tabular-nums`), a `ChevronRight` turned `rotate-90` while 
   beyond the sidebar's edge, `collisionPadding` 16), above the row in the mobile sheet, beside the
   top bar entry's popover (below the row under md). Focus from a click or a tap, or given back by a
   dialog or the highlight, does not open it, and after a click it stays shut until the pointer or
-  the focus leaves the row. Each row also carries its description in `aria-describedby` (a hidden
-  span), so screen readers get it without the card.
+  the focus leaves the row. Each row also carries what the card says (the description, the "go
+  back" hint and the note) in `aria-describedby` (a hidden span), so screen readers get it without
+  the card.
 - Click (or Enter, Space) on a row shows the way (`useGuideTour.js`), through `guardedNavigate`
   (a dirty form asks first; the same path replaces its history entry):
 
@@ -764,8 +786,10 @@ text-muted-foreground tabular-nums`), a `ChevronRight` turned `rotate-90` while 
   | A step not reached yet | Steps 2 to 4 go where they are done (step 2 to `/get-started`, open) without a highlight, as points are worked out for the current step only; step 4 without an environment and step 5 open on `/get-started`. |
 
   The row takes the focus first (in the top bar's popover the entry does, as the popover closes;
-  in the mobile sheet the sheet closes), so a dialog opened next and the highlight give it back
-  there. The row of a step whose explanation is open stays highlighted (`data-[state=open]`).
+  in the mobile sheet, which closes and takes the row with it, the top bar's entry
+  `[data-guide-entry]`, else `#main`), so the highlight and the AWS dialog or deploy guide opened
+  next give it back there (`connectAws(from)`, `openDeployGuide(from)`, the dialogs'
+  `onCloseAutoFocus={guide.returnDialogFocus}`). The row of a step whose explanation is open stays highlighted (`data-[state=open]`).
 
 - Top bar entry (`GuideTopBarButton.jsx`): while the sidebar is hidden (offcanvas, or the sheet
   below md), after "Show sidebar" and "New environment": a ghost `sm` button with an 18 px progress
@@ -834,7 +858,8 @@ aria-modal="false"` named by its title and described by its text,
   right above it (`labels` of the input, up to 80 px up, with its hint in between) stays clear: the
   card goes above the label. The title
   (`font-semibold`) is the point's label, with a `text-primary` `CircleCheck` named "Done" once the
-  point ticked; the point's sentence muted under it, then the note (`text-xs`); a footer with a
+  point ticked; the point's sentence muted under it, then the note (`text-xs`), all three in a
+  polite `aria-atomic` live region, so the point Next moves to is read out; a footer with a
   secondary `sm` link where the point opens a page (step 2's "Open GitHub"; the deploy keys
   point's "Open deploy keys", then "Open again"; opening it ticks the point) and the primary `sm` "Next",
   which reads "Got it" on the last point; a ghost `icon-sm` X named "Close" at `top-3 right-3`.
@@ -842,24 +867,32 @@ aria-modal="false"` named by its title and described by its text,
   interrupted); Next moves to the next point not done on this part of the page. A point in another
   part of the wizard gets the card without a ring, its text main's `whereHint` ("This is in part 1
   of the form. Click Back to go there."), and the button reads "Got it". An element that does not
-  turn up within 1.5 s gets the card without a ring at the top of the content area. The focus moves
-  to the card's primary button when it opens (after an overlay that is still closing, such as the
-  mobile sheet, 500 ms at most). Escape (unless an open menu or select took it), Close and "Got it"
-  end it and give the focus back to the row or the "Show me where" link (to `#main` when that is
-  gone); a click elsewhere ends it and leaves the focus where it went, while a click on the
-  element itself does not end it; leaving the page, the point going away or the step ticking end
-  it too. Only the card takes pointer events, so the page stays usable. No scrim.
+  turn up within 1.5 s gets the card without a ring at the top of the content area. Once up, the
+  card stays up until the highlight ends: Next to a point whose element is not there yet moves it
+  off the ring (to the top of the content area) instead of removing it and the focus in it. The
+  focus moves to the card's primary button when it opens (after an overlay that is still closing,
+  such as the mobile sheet, 500 ms at most). Escape (unless an open menu or select took it, or it
+  ends an IME composition), Close and "Got it" end it and give the focus back to the row or the
+  "Show me where" link (to `#main` when that is gone); Escape in the ringed element ends it and
+  leaves the focus there. A mouse click elsewhere ends it, a touch only once it is a tap (its
+  `click`; a swipe that scrolls does not), and the focus leaving the card and the element (Tab,
+  Shift+Tab) too; each leaves the focus where it went, while working on the element itself does
+  not end it. A modal dialog that opens over the element (Push to git's confirm) ends it and drops
+  the ring; leaving the page, the point going away or the step ticking end it too. Only the card
+  takes pointer events, so the page stays usable. No scrim.
 - Passive ring: without a highlight, the current point's element gets the same ring (no card) while
   the card is on screen: the sidebar shown and the card expanded (not while collapsed, offcanvas or
-  below md). It still reports the element (`targetFound`), so "Show me where" knows when it can
-  work. Under reduced motion the pulse stops and the static primary ring stays.
+  below md), and not while a modal dialog that does not hold the element is open. It still reports
+  the element (`targetFound`), so "Show me where" knows when it can work. Under reduced motion the pulse stops and the static primary ring stays.
 - Deploy guide (`DeployGuideDialog.jsx`, step 5's "Show me how"): `Dialog size="lg"`, content
   `flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0`: header `border-b` ("Start the deployment" with
   a muted `Rocket`, the description), a scrolling body `p-4`, footer `border-t` (ghost "Close",
   primary "Both approved, done"). Four parts on the stepper's markers (decorative; each h3 keeps its
   "1. " for screen readers): the Argo CD key (secondary "Create the Argo CD key", "Creating the
   key..." with a `Spinner`), the three secrets (the AWS key from step 1 or a pasted line, then a row
-  group table with `icon-xs` `CopyButton`s, each off until it has a value), starting the pipeline
+  group table with `icon-xs` `CopyButton`s, each off until it has a value; a pasted text that is
+  not the line is a `FieldError` (`role="alert"`) that the field's `aria-invalid` and
+  `aria-describedby` point to), starting the pipeline
   and approving it twice. GitHub pages are secondary link buttons; a repository not on github.com
   gets a warning `Callout` and no links. Escape, the X and "Close" close it, an outside click does
   not (it would lose the pasted line and the key), and closing forgets both.
@@ -870,10 +903,12 @@ aria-modal="false"` named by its title and described by its text,
   press Enter" (the command in the code block style
   `rounded-lg border bg-muted/40 p-3 font-mono text-xs leading-5`, scrolling past `max-h-28`;
   secondary "Copy command", then "Copied"), "Paste the line it prints, starting with openprime:" (a
-  mono password `Input`; "AWS account <id> recognized" with a `text-primary` `CircleCheck`, or a
-  `text-destructive` line). Footer: the link "I already have an access key" (the key form) left,
-  primary "Connect" right. Adding and editing are both a modal `Dialog`: Escape and an outside
-  click close it unless it is saving. The dialog's own numbered parts guide the user; behind the
+  mono password `Input`; "AWS account <id> recognized" with a `text-primary` `CircleCheck`, read
+  out from an always-mounted sr-only `role="status"` region, or a `FieldError` (`role="alert"`)
+  that the field's `aria-invalid` and `aria-describedby` point to). Footer: the link "I already
+  have an access key" (the key form) left, primary "Connect" right. Adding and editing are both a
+  modal `Dialog`: Escape, the X and Cancel close it unless it is saving; an outside click does not,
+  as on main (coming back from CloudShell it would lose the pasted line). The dialog's own numbered parts guide the user; behind the
   overlay the sidebar card keeps ticking its points but is `aria-hidden` and takes no clicks, so
   no highlight starts while connecting. The passive ring, above the overlay, still marks the
   current part while the card is on screen.
@@ -882,21 +917,24 @@ aria-modal="false"` named by its title and described by its text,
   `document.querySelector`: `aws-open-cloudshell`, `aws-copy-command`, `aws-paste-line`,
   `aws-connect`, `repo-address`, `wizard-name`, `wizard-create-backend`, `wizard-repo-url`,
   `wizard-public-key`, `wizard-deploy-keys-link`, `wizard-next`, `push-button`, `edit-button`. Put
-  it on the visible control (the `<a>` inside `Button asChild`, the `InputGroup`), keep one element
-  per name on screen, and never rename or move one without `guideSteps.js` and its tests.
+  it on the visible control (the `<a>` inside `Button asChild`, the `InputGroup`), keep it visible
+  at every width while its step is current (the detail header keeps `push-button` and
+  `edit-button` out of its menu then, 6.2), keep one element per name on screen, and never rename
+  or move one without `guideSteps.js` and its tests.
 
 ### 6.5 Settings, save models, destructive actions
 
 - Account: Profile rows First name, Last name, Email. Preferences: Default cloud provider and
-  Default region (`NativeSelect`; the region pre-fills a new wizard). The region select shows what
+  Default region (`NativeSelect`; as on main, the wizard does not read it). The region select shows what
   Save sends: a provider change keeps a region the provider lists, else takes the saved region on
   the saved provider or the provider's default region, and a stored region its provider does not
   list loads as that default. The provider list is AWS, On-premises (selectable, OP-271) and the
   disabled "Azure (Roadmap)" and "Google Cloud (Roadmap)" (D-9), which still show as the current
   value when stored. They are drafts with one `SaveBar` on every settings tab that saves both; off
-  the edited tab it reads "Unsaved changes in Account" (or "in Account and Preferences"). Save
-  checks an edited profile ("Enter your first name.", "Enter a valid email address."), opens
-  Account and focuses the first error; then "Changes saved". Never mix this with another save model
+  the edited tab it reads "Unsaved changes in Account" (or "in Account and Preferences"). The
+  profile saves as typed, empty names and email included (the backend takes them); Save only
+  checks a changed, non-empty email ("Enter a valid email address."), opens Account and focuses
+  it; then "Changes saved". Never mix this with another save model
   on one surface.
 - Cloud credentials: "AWS credentials" with primary "Add credentials" (in the empty state when there
   are none); rows with the AWS mark, name, "Default" tag, account ID with copy, "Checked 2 days ago"
@@ -935,7 +973,7 @@ tab in the path. Search is component state; sort, theme, the wizard Aura column 
    are imperative: "Enter a name for this environment.", "Enter the repository URL or switch this
    off.".
 6. Name things by their names (`Delete "demo-prod"?`, "Ask Aura about Amazon EKS"), never by type.
-7. Say plainly what is not done yet ("Generated repositories do not apply custom values yet.",
+7. Say plainly what is not done yet ("Custom values are not kept yet.",
    "Roadmap"). Toasts are a past-tense outcome + object ("Created demo-prod.", "Pushed to <repo>.").
 8. Time is relative ("3 days ago") with the absolute UTC time in a tooltip and for screen readers
    (`RelativeTime` in `shared/format.jsx`).

@@ -12,7 +12,7 @@ import { GET_STARTED, WIZARD_CREATE } from "./useGuidePoints";
  * their dialogs instead. A done step opens the Get started page on it, and
  * so does a step whose place cannot be shown yet (the deployment before its
  * turn, the push without an environment). `from` gets the focus back when the
- * highlight ends.
+ * highlight or the dialog ends.
  */
 export function useGuideTour() {
   const guide = useOnboarding();
@@ -34,7 +34,7 @@ export function useGuideTour() {
     const page = () => go(GET_STARTED, { step }, false);
 
     if (guide.steps[index].done) return page();
-    if (step === "aws") return guide.connectAws();
+    if (step === "aws") return guide.connectAws(from);
     if (step === "repo") return go(GET_STARTED, { step });
     if (step === "environment") return go(WIZARD_CREATE);
     if (step === "push") {
@@ -42,6 +42,6 @@ export function useGuideTour() {
         ? go(`/environments/${guide.pushTarget.id}`)
         : page();
     }
-    return current ? guide.openDeployGuide() : page();
+    return current ? guide.openDeployGuide(from) : page();
   };
 }

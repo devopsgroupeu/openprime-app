@@ -20,8 +20,9 @@ const GIVE_UP = 5000;
  * AWS connect dialog of "Connect AWS" and the deploy guide of "Show me how".
  * The sidebar card, the top bar entry and the Get started page open them
  * through the onboarding context. It also notices a step ticking: the card
- * says so for a moment (justDone), and the last one ends the guide with a
- * toast. Renders nothing without an OnboardingProvider.
+ * says so for a moment (justDone), announced from here on every screen (the
+ * card is not on screen while collapsed or below md), and the last one ends
+ * the guide with a toast. Renders nothing without an OnboardingProvider.
  *
  * The highlight (showWhere, from a step row or "Show me where") starts on
  * the step's current point once this page has it and stays on that point
@@ -158,6 +159,13 @@ const GuideHost = () => {
 
   return (
     <>
+      {/* Always mounted while the guide runs, so a tick is read out. */}
+      <p role="status" className="sr-only">
+        {guide.justDone
+          ? `${guide.justDone} Next step: ${STEPS[current].title}.`
+          : ""}
+      </p>
+
       <GuideSpotlight
         target={showing ? shown?.target : point?.target}
         quiet={guide.collapsed || isMobile || sidebarState === "collapsed"}
@@ -179,6 +187,7 @@ const GuideHost = () => {
         isOpen={guide.connectingAws}
         onClose={guide.closeConnectAws}
         onSave={saveAwsCredential}
+        onCloseAutoFocus={guide.returnDialogFocus}
       />
 
       <DeployGuideDialog
@@ -186,6 +195,7 @@ const GuideHost = () => {
         repoUrl={repoUrlOf(guide.pushTarget) || guide.repoUrl}
         rememberedAwsKey={guide.connectedAwsKey}
         onClose={guide.closeDeployGuide}
+        onCloseAutoFocus={guide.returnDialogFocus}
         onDone={() => {
           guide.closeDeployGuide();
           guide.markDeployed();

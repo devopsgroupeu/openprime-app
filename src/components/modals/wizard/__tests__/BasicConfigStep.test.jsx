@@ -139,17 +139,26 @@ describe("BasicConfigStep", () => {
     ).toHaveFocus();
   });
 
-  // Edit mode: the environment's Terraform state is in the bucket it was
-  // saved with. Basics opened again after the name was emptied still offers
-  // only another existing bucket.
-  it("never offers a new bucket for an environment saved with one", () => {
+  // As on main, edit mode can still create a new bucket: Change offers both
+  // choices for an environment saved with one.
+  it("offers a new bucket after Change in edit mode too", () => {
     renderStep(
-      { ...awsEnv, terraformBackend: { enabled: true, bucketName: "" } },
-      { isEditMode: true, savedBucket: "op-demo-tf-state" },
+      {
+        ...awsEnv,
+        terraformBackend: { enabled: true, bucketName: "op-demo-tf-state" },
+      },
+      { isEditMode: true },
     );
-    expect(screen.queryByRole("radio", { name: /bucket/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Create backend" })).toBeNull();
-    expect(screen.getByLabelText("Bucket name")).toHaveValue("");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Change state bucket" }),
+    );
+    expect(
+      screen.getByRole("radio", { name: /Use an existing bucket/ }),
+    ).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: /Create a new bucket/ }));
+    expect(
+      screen.getByRole("button", { name: /Create backend/ }),
+    ).toBeInTheDocument();
   });
 
   it("reveals the Git Repository config when its toggle is enabled", () => {

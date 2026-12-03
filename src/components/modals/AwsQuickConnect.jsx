@@ -8,6 +8,7 @@ import {
 import { useOnboarding } from "../../contexts/OnboardingContext";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
+import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -35,6 +36,7 @@ const AwsQuickConnect = ({ onSave, onUseKeys }) => {
   const [copied, setCopied] = useState(false);
   const [pasted, setPasted] = useState("");
   const parsed = parseConnectLine(pasted);
+  const wrongLine = Boolean(pasted.trim() && !parsed);
   const recognized = Boolean(parsed);
 
   // The setup guide follows these three steps while the dialog is open.
@@ -129,20 +131,26 @@ const AwsQuickConnect = ({ onSave, onUseKeys }) => {
             onChange={(e) => setPasted(e.target.value)}
             placeholder="openprime:123456789012:AKIA..."
             className="font-mono"
+            aria-invalid={wrongLine || undefined}
+            aria-describedby={wrongLine ? "aws-connect-line-error" : undefined}
           />
+          {/* Always mounted, so the recognized account is read out; the
+              line under the field is its visible copy. */}
+          <p role="status" className="sr-only">
+            {parsed ? `AWS account ${parsed.accountId} recognized` : ""}
+          </p>
           {parsed ? (
-            <p className="flex items-center gap-1.5 text-sm">
+            <p aria-hidden className="flex items-center gap-1.5 text-sm">
               <CircleCheck className="size-4 text-primary" aria-hidden />
               AWS account {parsed.accountId} recognized
             </p>
-          ) : (
-            pasted.trim() && (
-              <p className="text-sm text-destructive">
-                That is not the line the command prints. Copy the whole line
-                that starts with openprime:
-              </p>
-            )
-          )}
+          ) : null}
+          {wrongLine ? (
+            <FieldError id="aws-connect-line-error">
+              That is not the line the command prints. Copy the whole line that
+              starts with openprime:
+            </FieldError>
+          ) : null}
         </Step>
       </ol>
 

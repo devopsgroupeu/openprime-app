@@ -1,12 +1,11 @@
 // src/components/WizardReviewStep.jsx
 // Read-only summary shown as the final wizard step: problems first, then one
 // section per step with an Edit that jumps back to it.
-import { FileCode, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { PROVIDERS } from "../config/environmentsConfig";
 import { getServiceConfig } from "../config/servicesConfig";
 import { getHelmChartConfig } from "../config/helmChartsConfig";
 import { chartLogo, gitLogo } from "../config/logos";
-import { chartValues } from "../utils/helmValues";
 import ServiceIcon from "./icons/ServiceIcon";
 import { summaryOf } from "./environment-detail/ServicesList";
 import { DetailList, DetailRow } from "./environment-detail/DetailList";
@@ -67,7 +66,8 @@ const Problems = ({ variant, title, items, step, onGo }) => (
 
 // `problems`: Basics errors (Create sends the user back to them);
 // `serviceProblems`: errors of enabled services, shown only. Incomplete
-// delivery does not stop Create either, so Review says what stays unavailable.
+// delivery does not stop Create either (as on main), so Review says what
+// stays unavailable.
 const WizardReviewStep = ({
   newEnv,
   onEditStep,
@@ -95,17 +95,27 @@ const WizardReviewStep = ({
     newEnv.gitRepository?.sshKeyConfigured,
   );
   const terraformBackendEnabled = Boolean(newEnv.terraformBackend?.enabled);
+  const bucketNameSet = Boolean(newEnv.terraformBackend?.bucketName?.trim());
 
-  // A switched-on section with an empty required field is a Basics problem.
-  // Switched off, git keeps its fields but is not used.
+  // Switched off, git keeps its fields but is not used. A switched-on section
+  // with an empty required field is a gap, not a Basics problem.
   const warnings = [
     needsGitRepo &&
       !gitOn &&
       "Push to git and Helm charts stay unavailable until you switch git on and add a repository.",
     gitOn &&
+      !gitUrlSet &&
+      (needsGitRepo
+        ? "Push to git and Helm charts stay unavailable until you add the repository URL."
+        : "Push to git stays unavailable until you add the repository URL."),
+    gitOn &&
       gitUrlSet &&
       !sshKeySet &&
       "Push to git stays unavailable until you add a deploy key.",
+    newEnv.provider === "aws" &&
+      terraformBackendEnabled &&
+      !bucketNameSet &&
+      "The state backend stays incomplete until you add a bucket or switch it off.",
   ].filter(Boolean);
 
   const services = Object.entries(newEnv.services || {}).filter(
@@ -253,17 +263,8 @@ const WizardReviewStep = ({
                 return (
                   <li key={key} className="flex items-center gap-3 px-3.5 py-3">
                     <LogoTile {...chartLogo(key)} />
-                    {/* The mark wraps under a name it would cut short. */}
-                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="truncate text-sm font-medium">
-                        {chart.displayName}
-                      </span>
-                      {chartValues(k8s.helmCharts[key]) ? (
-                        <Badge variant="info">
-                          <FileCode aria-hidden />
-                          Custom values
-                        </Badge>
-                      ) : null}
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                      {chart.displayName}
                     </span>
                     <Badge variant="tag" className="font-mono">
                       {chart.version}

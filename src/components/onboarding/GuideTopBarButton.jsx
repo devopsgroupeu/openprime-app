@@ -54,6 +54,8 @@ export default function GuideTopBarButton() {
           variant="ghost"
           size="sm"
           aria-label={`Get started, ${guide.doneCount} of ${total} done`}
+          // Where the mobile sheet's step rows give the focus back.
+          data-guide-entry=""
           className={cn(
             "data-[state=open]:bg-accent max-sm:size-7 max-sm:min-h-0 max-sm:px-0",
             TOUCH_HIT,

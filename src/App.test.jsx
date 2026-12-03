@@ -271,6 +271,56 @@ describe("environments list reload", () => {
   });
 });
 
+// The setup guide looks again when the tab comes back (from CloudShell or
+// GitHub): a reload that fails there changes nothing on screen, as on main.
+// It neither hides the guide nor closes its AWS dialog.
+test("a failed quiet reload keeps the guide and its AWS dialog", async () => {
+  let failing = false;
+  let loads = 0;
+  server.use(
+    http.get("*/cloud-credentials", () =>
+      HttpResponse.json({ credentials: [] }),
+    ),
+    http.get("*/environments", () => {
+      loads += 1;
+      return failing
+        ? HttpResponse.json({ error: "Bad gateway" }, { status: 502 })
+        : HttpResponse.json([]);
+    }),
+  );
+  window.history.pushState({}, "", "/environments");
+  try {
+    render(<App />);
+    const card = await screen.findByRole(
+      "region",
+      { name: "Get started" },
+      { timeout: 3000 },
+    );
+    fireEvent.click(
+      within(card).getByRole("button", { name: /Connect your AWS account/ }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Connect your AWS account",
+    });
+
+    failing = true;
+    const before = loads;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(loads).toBe(before + 1));
+    // Nothing is to change: a short wait lets the failed reload land.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(dialog).toBeInTheDocument();
+    // Behind the modal the card is aria-hidden, but still there.
+    expect(
+      screen.getByRole("region", { name: "Get started", hidden: true }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load environments.")).toBeNull();
+  } finally {
+    window.history.pushState({}, "", "/");
+  }
+});
+
 describe("palette on an environment page", () => {
   beforeEach(stubDownloads);
   afterEach(() => {

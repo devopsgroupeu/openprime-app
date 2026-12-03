@@ -251,9 +251,27 @@ describe("CloudCredentialModal", () => {
     ).toBeInTheDocument();
   });
 
-  it("closes on a click outside while adding, like editing", async () => {
+  // As on main, only Escape, the X and Cancel close it: a click outside,
+  // coming back from the CloudShell tab, keeps the pasted line.
+  it.each([
+    ["adding", {}],
+    [
+      "editing",
+      {
+        credential: {
+          id: "cred-001",
+          name: "aws-sandbox",
+          provider: "aws",
+          identifier: "123456789012",
+          isDefault: false,
+        },
+      },
+    ],
+  ])("stays open on a click outside while %s", async (_, props) => {
     const onClose = vi.fn();
-    render(<CloudCredentialModal {...baseProps} onClose={onClose} />);
+    render(
+      <CloudCredentialModal {...baseProps} {...props} onClose={onClose} />,
+    );
     // Radix listens for outside clicks from the next tick on.
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
@@ -261,6 +279,7 @@ describe("CloudCredentialModal", () => {
     fireEvent.pointerDown(overlay);
     fireEvent.click(overlay);
 
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 });

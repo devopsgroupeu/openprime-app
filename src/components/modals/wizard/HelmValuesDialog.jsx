@@ -1,5 +1,6 @@
 // The custom values of one Helm chart: a YAML editor that checks the text
-// before it saves.
+// before it saves. As on main, Save marks the chart `customValues: true`;
+// OpenPrime does not keep the text yet (D-7, D-8).
 import { useEffect, useId, useRef, useState } from "react";
 import { getHelmChartConfig } from "../../../config/helmChartsConfig";
 import { chartLogo } from "../../../config/logos";
@@ -27,8 +28,8 @@ const MAX_BYTES = 64 * 1024;
 
 const PLACEHOLDER = "replicaCount: 2\nresources:\n  requests:\n    cpu: 100m";
 
-// Saved without leading blank lines and trailing space; the first line keeps
-// its indent, which a uniformly indented mapping needs.
+// Checked without leading blank lines and trailing space; the first line
+// keeps its indent, which a uniformly indented mapping needs.
 const tidy = (text) => text.replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd();
 
 // Why the text cannot be saved (`at`: its offset, when known), or null.
@@ -63,10 +64,10 @@ const problemOf = async (text) => {
   return null;
 };
 
-function ValuesEditor({ chartKey, chart, open, values, onSave, onClose }) {
+function ValuesEditor({ chartKey, chart, open, onSave, onClose }) {
   const id = useId();
   const editor = useRef(null);
-  const [text, setText] = useState(values);
+  const [text, setText] = useState("");
   // `invalid`: the text is wrong (not set when the check could not run).
   const [problem, setProblem] = useState(null);
   const [checking, setChecking] = useState(false);
@@ -87,9 +88,6 @@ function ValuesEditor({ chartKey, chart, open, values, onSave, onClose }) {
 
   const save = async (event) => {
     event.preventDefault();
-    // Untouched: no edit to record (Loki's default flag, values another
-    // client stored with a trailing newline, stay as they are).
-    if (tidy(text) === tidy(values)) return onClose();
     if (tidy(text)) {
       setChecking(true);
       let found;
@@ -107,15 +105,8 @@ function ValuesEditor({ chartKey, chart, open, values, onSave, onClose }) {
       if (!live.current) return;
       if (found) return showProblem(found);
     }
-    onSave(tidy(text));
+    onSave();
     onClose();
-  };
-
-  // Empties the editor; Save removes the values, Cancel keeps them.
-  const clear = () => {
-    setText("");
-    setProblem(null);
-    editor.current.focus();
   };
 
   return (
@@ -132,8 +123,9 @@ function ValuesEditor({ chartKey, chart, open, values, onSave, onClose }) {
           </div>
         </div>
         <DialogDescription>
-          These values are saved with the environment, but generated
-          repositories do not apply them yet.
+          OpenPrime does not keep these values yet. Save marks the chart as
+          customized; generated repositories use its defaults, so edit its
+          values file after the push.
         </DialogDescription>
       </DialogHeader>
 
@@ -168,17 +160,6 @@ function ValuesEditor({ chartKey, chart, open, values, onSave, onClose }) {
         </Field>
 
         <DialogFooter>
-          {values ? (
-            <Button
-              type="button"
-              variant="ghost"
-              className="sm:mr-auto"
-              disabled={!text}
-              onClick={clear}
-            >
-              Clear values
-            </Button>
-          ) : null}
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
@@ -193,11 +174,11 @@ function ValuesEditor({ chartKey, chart, open, values, onSave, onClose }) {
 }
 
 /**
- * `values`: the chart's saved text; `onSave(text)` gets the new text, "" to
- * remove it. The editor starts afresh on every open: Cancel, Escape and the
+ * `onSave()` runs once Save has checked the text; the text itself goes
+ * nowhere. The editor starts empty on every open: Cancel, Escape and the
  * close button discard what was typed.
  */
-const HelmValuesDialog = ({ chartKey, open, onOpenChange, values, onSave }) => {
+const HelmValuesDialog = ({ chartKey, open, onOpenChange, onSave }) => {
   const chart = getHelmChartConfig(chartKey);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -207,7 +188,6 @@ const HelmValuesDialog = ({ chartKey, open, onOpenChange, values, onSave }) => {
             chartKey={chartKey}
             chart={chart}
             open={open}
-            values={values}
             onSave={onSave}
             onClose={() => onOpenChange(false)}
           />

@@ -26,15 +26,17 @@ import { describeError, serverMessage } from "@/lib/describe-error";
 const changed = (a, b) =>
   Object.keys({ ...a, ...b }).some((key) => a[key] !== b[key]);
 
-// What to fix in the account form, by field. The backend takes empty values
-// and checks the email fully; the form asks for both names and an email shape.
+// What to fix in the account form, by field. As on main the profile saves as
+// typed: the backend takes empty names and an empty email on purpose (an
+// identity-provider account may have none) and checks a given email fully.
+// The form only catches a changed email that the backend would refuse.
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const accountErrors = ({ firstName, lastName, email }) => ({
-  ...(!firstName.trim() && { firstName: "Enter your first name." }),
-  ...(!lastName.trim() && { lastName: "Enter your last name." }),
-  ...(!EMAIL_SHAPE.test(email) && {
-    email: "Enter a valid email address.",
-  }),
+const accountErrors = ({ email }, saved) => ({
+  ...(email !== saved.email &&
+    email.trim() &&
+    !EMAIL_SHAPE.test(email) && {
+      email: "Enter a valid email address.",
+    }),
 });
 
 // Loaded preferences as the selects show them, so Save sends what is shown:
@@ -178,7 +180,9 @@ const SettingsPage = () => {
 
   // Only an edited profile is checked; an untouched one saves as it is.
   const accountProblems = () =>
-    changed(profile, saved.profile) ? accountErrors(profile) : {};
+    changed(profile, saved.profile)
+      ? accountErrors(profile, saved.profile)
+      : {};
 
   const loadCloudCredentials = async () => {
     try {

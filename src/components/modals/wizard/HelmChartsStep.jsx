@@ -4,7 +4,6 @@
 import { Package } from "lucide-react";
 import HelmChartsSelector from "../../HelmChartsSelector";
 import { getHelmChartsForK8sService } from "../../../config/helmChartsConfig";
-import { rebuiltChart } from "../../../utils/helmValues";
 import StarterTemplates from "./StarterTemplates";
 import { Callout } from "@/components/shared/callout";
 import { EmptyState } from "@/components/shared/states";
@@ -71,10 +70,10 @@ const HelmChartsStep = ({ newEnv, setNewEnv, focusHeading }) => {
 
   const currentCharts = newEnv.services[k8sService.name]?.helmCharts || {};
   const enabledCount = getEnabledChartsCount();
-  // Presets and Clear all rebuild entries; a chart's custom values stay.
+  // Presets and Clear all rebuild entries, as main did.
   const rebuilt = (keys, enabled) =>
     Object.fromEntries(
-      keys.map((key) => [key, rebuiltChart(currentCharts[key], enabled)]),
+      keys.map((key) => [key, { enabled, customValues: false }]),
     );
 
   // A preset turns on only the charts this Kubernetes service has.
@@ -131,8 +130,8 @@ const HelmChartsStep = ({ newEnv, setNewEnv, focusHeading }) => {
           </div>
         </div>
         <Callout variant="info">
-          Charts are generated with their default values. Custom values are
-          saved with the environment but not applied yet.
+          Charts are generated with their default values. Custom values are not
+          kept yet: edit a chart&apos;s values file in the generated repository.
         </Callout>
       </div>
 

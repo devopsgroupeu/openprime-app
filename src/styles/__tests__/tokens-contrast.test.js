@@ -191,6 +191,24 @@ describe.each(Object.entries(themes))("%s theme tokens", (theme, t) => {
     );
   });
 
+  // The setup guide's step rows (GuideStepList): the point line and done
+  // titles sit on the card and on the highlighted row. In the sidebar card
+  // they are text-sidebar-foreground/70 (muted-foreground is 4.0:1 on
+  // sidebar-accent in light), in the top bar's popover text-muted-foreground.
+  it("guide rows keep their muted lines AA on the row highlight", () => {
+    const fg = t["sidebar-foreground"];
+    for (const surface of [t.card, t["sidebar-accent"]]) {
+      expect(contrast(over(fg, surface, 0.7), surface)).toBeGreaterThanOrEqual(
+        TEXT,
+      );
+    }
+    for (const surface of [t.popover, t.accent]) {
+      expect(contrast(t["muted-foreground"], surface)).toBeGreaterThanOrEqual(
+        TEXT,
+      );
+    }
+  });
+
   it("sidebar is a neutral grey one step off the page", () => {
     const rgb = need(t.sidebar);
     expect(Math.max(...rgb) - Math.min(...rgb)).toBeLessThan(0.02);

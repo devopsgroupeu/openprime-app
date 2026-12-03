@@ -41,11 +41,11 @@ import {
   backfillServices,
   createEmptyEnvironment,
 } from "../config/environmentsConfig";
-import { getProviderRegions } from "../config/providersConfig";
 import { validateEnvironmentConfig } from "../utils/configValidator";
-import { basicFieldErrors } from "./wizard-page/basicErrors";
+import { basicFieldErrors, deliveryGaps } from "./wizard-page/basicErrors";
 import authService from "../services/authService";
 import { normalizeEnvironment } from "../utils/environmentShape";
+import { withoutChartValues } from "../utils/helmValues";
 import { useToast } from "../contexts/ToastContext";
 import { useAuth } from "../contexts/AuthContext";
 import {
@@ -123,8 +123,6 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
   // Start over ran from its dialog: it moves focus itself (its trigger is
   // gone); Keep draft and Escape give it back to the trigger.
   const startedOver = useRef(false);
-  // The default region preference, for a wizard started over.
-  const [preferredRegion, setPreferredRegion] = useState(null);
   // Bumped by Start over: the steps and the deploy key state start afresh.
   const [resetCount, setResetCount] = useState(0);
   const [expandedServices, setExpandedServices] = useState({});
@@ -246,39 +244,9 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
     restoredAs,
   ]);
 
-  // Settings > Preferences: the default region pre-fills a new wizard (also
-  // one started over), never a restored draft and never a region the user
-  // already picked.
-  useEffect(() => {
-    if (isEditMode) return;
-    let active = true;
-    authService
-      .get("/users/me/preferences")
-      .then(({ preferences }) => {
-        const region = preferences?.defaultRegion;
-        const offered = getProviderRegions(initial.env.provider).some(
-          (r) => r.value === region,
-        );
-        if (!active || !offered) return;
-        setPreferredRegion(region);
-        if (initial.restored) return;
-        setNewEnv((env) =>
-          env.region === initial.env.region ? { ...env, region } : env,
-        );
-        // Merged into the untouched wizard: the default credential may have
-        // been added to it already (keepDefaultCredential).
-        setBlank((prev) => prev && comparable({ ...JSON.parse(prev), region }));
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [isEditMode, initial]);
-
   // A new wizard, and a restored draft without a credential, start with the
-  // default (or only) saved AWS credential (BasicConfigStep, OP-283). Like the
-  // default region it is no change of the user's: it alone keeps no draft and
-  // says no "Draft saved".
+  // default (or only) saved AWS credential (BasicConfigStep, OP-283). It is no
+  // change of the user's: it alone keeps no draft and says no "Draft saved".
   const keepDefaultCredential = (cloudCredentialId) => {
     const withDefault = (prev) => {
       if (!prev || JSON.parse(prev).cloudCredentialId) return prev;
@@ -352,6 +320,8 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
   const setGuideWizard = guide?.setWizard;
   const savedRepoUrl = guide?.repoUrl || "";
   const prefilled = useRef(false);
+  // The generated key the prefill asked for, until the key state takes it.
+  const wantAutomaticKey = useRef(false);
   useEffect(() => {
     if (!guided || !newEnv || prefilled.current) return;
     prefilled.current = true;
@@ -369,7 +339,7 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
         },
       }));
     }
-    if (!git?.sshKey) sshKeys.setMode("automatic");
+    if (!git?.sshKey) wantAutomaticKey.current = true;
     // The pipeline needs remote state; the user only has to click Create.
     if (!newEnv.terraformBackend?.enabled) {
       setNewEnv((prev) => ({
@@ -382,9 +352,22 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
         },
       }));
     }
-    // Once per wizard visit (the ref; Start over does not repeat it), so
-    // sshKeys, a new object every render, is deliberately not a dependency.
+    // Once per wizard visit and again after Start over (the ref).
   }, [guided, newEnv]);
+  // Start over resets the key state (to "Paste existing key", no key) in the
+  // render that repeats the prefill, so that render's sshKeys may still be
+  // the discarded one: wait until it is in manual without a key pair. sshKeys
+  // is a new object every render, so this effect has no dependencies.
+  useEffect(() => {
+    if (
+      !wantAutomaticKey.current ||
+      sshKeys.mode === "automatic" ||
+      sshKeys.pair
+    )
+      return;
+    wantAutomaticKey.current = false;
+    sshKeys.setMode("automatic");
+  });
 
   // Editing an environment that has a deploy key: open the key on "Generate
   // in browser", which says a key is configured and offers a replacement.
@@ -449,14 +432,15 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
     [newEnv, validationErrors],
   );
   const canGoNext = currentId !== "basic" || basicErrors.length === 0;
+  // Shown with the Basics errors, never blocking (Review warns about them).
+  const gaps = useMemo(() => (newEnv ? deliveryGaps(newEnv) : []), [newEnv]);
 
   const dirty = useMemo(
     () => isEditMode && baseline !== null && comparable(newEnv) !== baseline,
     [isEditMode, baseline, newEnv],
   );
   const leaveGuard = useUnsavedGuard(dirty && !isLoading);
-  // The environment as saved: the tab names it (not the draft being edited),
-  // and Basics never offers a new state bucket for the one it has.
+  // The environment as saved: the tab names it (not the draft being edited).
   const saved = useMemo(
     () => (baseline ? JSON.parse(baseline) : null),
     [baseline],
@@ -487,9 +471,12 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
       return;
     }
     setIsLoading(true);
+    // OpenPrime keeps no Helm values text (D-7): an environment stored with
+    // one by an earlier client is saved without it.
+    const services = withoutChartValues(newEnv.services);
     try {
       if (isEditMode) {
-        await onUpdateEnvironment({ ...newEnv });
+        await onUpdateEnvironment({ ...newEnv, ...(services && { services }) });
         success(`Saved changes to ${newEnv.name}.`, { duration: 4000 });
         navigate(`/environments/${id}`);
       } else {
@@ -499,7 +486,7 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
           provider: newEnv.provider,
           region: newEnv.region,
           domain: newEnv.domain || null,
-          services: newEnv.services || {},
+          services: services || {},
           terraformBackend: newEnv.terraformBackend || null,
           gitRepository: newEnv.gitRepository || null,
           cloudCredentialId: newEnv.cloudCredentialId || null,
@@ -573,11 +560,16 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
   };
 
   // Drops the restored draft for an empty wizard. A draft with enabled
-  // services is asked about first.
+  // services is asked about first. In the setup guide the empty wizard is
+  // prefilled again, and the guide forgets the discarded key was copied and
+  // added on GitHub.
   const startOver = () => {
     clearDraft(userId);
-    const empty = createEmptyEnvironment("aws");
-    const env = preferredRegion ? { ...empty, region: preferredRegion } : empty;
+    prefilled.current = false;
+    setGuideWizard?.(
+      (prev) => prev && { ...prev, keyCopied: false, deployKeysOpened: false },
+    );
+    const env = createEmptyEnvironment("aws");
     setNewEnv(env);
     setBlank(comparable(env));
     setRestoredAs(null);
@@ -719,15 +711,18 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
                 showErrors={showErrors}
                 validationErrors={validationErrors}
                 basicErrors={basicErrors}
+                gaps={gaps}
                 isEditMode={isEditMode}
-                savedBucket={saved?.terraformBackend?.bucketName}
                 onDefaultCredential={keepDefaultCredential}
                 onEditStep={(stepId) => {
                   // Review's Edit and problem links. Basics is reachable in
-                  // edit mode too (its domain is editable); with problems it
-                  // opens on the first invalid field.
+                  // edit mode too (its domain is editable); with problems or
+                  // delivery gaps it opens on the first one.
                   goToStep(activeIds.indexOf(stepId) + 1);
-                  if (stepId === "basic" && basicErrors.length > 0)
+                  if (
+                    stepId === "basic" &&
+                    basicErrors.length + gaps.length > 0
+                  )
                     showFieldErrors();
                 }}
                 focusHeading={() => focusStep()}

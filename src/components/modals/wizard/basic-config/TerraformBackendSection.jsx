@@ -32,9 +32,8 @@ const bucketArt = (badge) => (
 // Presentational: all state and the create-backend action live in the parent
 // BasicConfigStep and are passed down as props. `bucketReadOnly`: the bucket
 // the environment already has is shown as it is, and `onChangeBucket` offers
-// the choice again (`onCancelChange` goes back to it). `existingOnly`: only
-// another existing bucket can be named, never one created. `error`: the
-// Basics error of a switched-on backend without a bucket. It sits on the
+// the choice again (`onCancelChange` goes back to it). `error`: the delivery
+// gap of a switched-on backend without a bucket. It sits on the
 // bucket name field, or, while the bucket is still to be created, on the
 // switch.
 const TerraformBackendSection = ({
@@ -50,7 +49,6 @@ const TerraformBackendSection = ({
   bucketReadOnly,
   onChangeBucket,
   onCancelChange,
-  existingOnly = false,
   error,
 }) => {
   const id = useId();
@@ -59,8 +57,7 @@ const TerraformBackendSection = ({
   const focusBucketField = useRef(false);
   const focusChange = useRef(false);
   const focusOutcome = useRef(false);
-  const existing = existingOnly || useExistingBucket;
-  const switchError = !existing && !backendCreated ? error : null;
+  const switchError = !useExistingBucket && !backendCreated ? error : null;
   const backend = newEnv.terraformBackend;
   const credential = credentials.find((c) => c.id === newEnv.cloudCredentialId);
   const locked = backendCreated || creatingBackend;
@@ -143,33 +140,31 @@ const TerraformBackendSection = ({
         </SettingsRowGroup>
       ) : backend?.enabled ? (
         <>
-          {existingOnly ? null : (
-            <RadioCardGroup
-              aria-label="State bucket"
-              value={useExistingBucket ? "existing" : "create"}
-              onValueChange={(value) =>
-                setUseExistingBucket(value === "existing")
-              }
-              disabled={locked}
-              className="sm:grid-cols-2"
-            >
-              <RadioCard
-                id={`${id}-create`}
-                value="create"
-                title="Create a new bucket"
-                description="OpenPrime creates it in your account now."
-                art={bucketArt(<Plus />)}
-              />
-              <RadioCard
-                id={`${id}-existing`}
-                value="existing"
-                title="Use an existing bucket"
-                description="Point Terraform at a bucket you already have."
-                art={bucketArt(<Link />)}
-              />
-            </RadioCardGroup>
-          )}
-          {existing ? (
+          <RadioCardGroup
+            aria-label="State bucket"
+            value={useExistingBucket ? "existing" : "create"}
+            onValueChange={(value) =>
+              setUseExistingBucket(value === "existing")
+            }
+            disabled={locked}
+            className="sm:grid-cols-2"
+          >
+            <RadioCard
+              id={`${id}-create`}
+              value="create"
+              title="Create a new bucket"
+              description="OpenPrime creates it in your account now."
+              art={bucketArt(<Plus />)}
+            />
+            <RadioCard
+              id={`${id}-existing`}
+              value="existing"
+              title="Use an existing bucket"
+              description="Point Terraform at a bucket you already have."
+              art={bucketArt(<Link />)}
+            />
+          </RadioCardGroup>
+          {useExistingBucket ? (
             <SettingsRowGroup>
               <SettingsRow
                 title="Bucket name"

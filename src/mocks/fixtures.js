@@ -72,16 +72,6 @@ export const environments = [
             enabled: true,
             version: "1.4.1",
             namespace: "cert-manager",
-            // Saved custom values (shown on the detail page and in the
-            // wizard); generation does not apply them yet.
-            customValues: true,
-            values: [
-              "replicaCount: 2",
-              "crds:",
-              "  enabled: true",
-              "prometheus:",
-              "  enabled: true",
-            ].join("\n"),
           },
           prometheusStack: {
             enabled: true,
