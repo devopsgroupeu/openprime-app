@@ -1,6 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { Check, ChevronUp, ExternalLink, Minus } from "lucide-react";
+import {
+  Check,
+  ChevronUp,
+  CircleCheck,
+  ExternalLink,
+  Minus,
+} from "lucide-react";
+import { Callout } from "@/components/shared/callout";
+import { Button } from "@/components/ui/button";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { useOnboarding } from "../../contexts/OnboardingContext";
 import { useToast } from "../../contexts/ToastContext";
 import authService from "../../services/authService";
@@ -25,8 +41,26 @@ import { normalizeRepoAddress } from "../../utils/repoAddress";
 // the element and explains the click (GuideSpotlight). It collapses to one
 // line but does not go away until all five steps are done. Aura keeps the
 // bottom-right corner.
+//
+// Above dialogs (z-70 > z-50), so it stays usable while the AWS dialog is
+// open; under them (z-40) while its own modal deploy guide is open, which
+// makes the dock inert anyway, so that dialog keeps the standard layers and
+// its tooltips and toasts show above it. From md up it sits in the content
+// area while the sidebar is expanded, clear of the sidebar's user menu; while
+// a dialog is open the sidebar is under its scrim, so the dock goes back to
+// the corner, beside the centered dialog instead of over it. Like the Aura
+// launcher it moves up while a SaveBar is on screen, and above the wizard's
+// footer (Back, Continue). On phones it leaves room for the launcher.
 
 const WIZARD_CREATE = "/environments/create";
+
+// The wizard stepper's markers (wizard-page/WizardStepSidebar.jsx).
+const MARKER =
+  "flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium tabular-nums";
+
+// The inline link of the wizard (SshKeyTabs, BasicConfigStep).
+const INLINE_LINK =
+  "rounded-sm text-foreground underline underline-offset-2 outline-none hover:text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring";
 
 const detailIdOf = (pathname) => {
   const id = pathname.match(/^\/environments\/([^/]+)\/?$/)?.[1];
@@ -67,7 +101,7 @@ const ProgressRing = ({ done, size }) => {
         x="20"
         y="24"
         textAnchor="middle"
-        className="fill-current text-[11px] font-bold"
+        className="fill-current text-xs font-semibold tabular-nums"
       >
         {done}/{STEP_ORDER.length}
       </text>
@@ -103,41 +137,36 @@ const RepoAddressForm = ({ onSave }) => {
   };
 
   return (
-    <form onSubmit={submit} className="w-full space-y-2">
-      <label
-        htmlFor="guide-repo-address"
-        className="block text-xs text-secondary"
-      >
-        Created it? Paste the address from your browser:
-      </label>
-      <input
-        id="guide-repo-address"
-        ref={input}
-        type="text"
-        autoComplete="off"
-        value={value}
-        onChange={(event) => {
-          setValue(event.target.value);
-          setInvalid(false);
-        }}
-        placeholder="https://github.com/you/infra"
-        aria-invalid={invalid}
-        aria-describedby={invalid ? "guide-repo-address-error" : undefined}
-        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-primary"
-      />
-      {invalid && (
-        <p
-          id="guide-repo-address-error"
-          role="alert"
-          className="text-xs text-danger"
-        >
-          That is not a repository address. Open the repository on GitHub and
-          copy the address from your browser&apos;s address bar.
-        </p>
-      )}
-      <button type="submit" disabled={!value.trim()} className="btn-op-primary">
+    <form onSubmit={submit} className="flex w-full flex-col items-start gap-2">
+      <Field className="gap-1.5">
+        <FieldLabel htmlFor="guide-repo-address">
+          Created it? Paste the address from your browser:
+        </FieldLabel>
+        <Input
+          id="guide-repo-address"
+          ref={input}
+          type="text"
+          autoComplete="off"
+          value={value}
+          onChange={(event) => {
+            setValue(event.target.value);
+            setInvalid(false);
+          }}
+          placeholder="https://github.com/you/infra"
+          aria-invalid={invalid}
+          aria-describedby={invalid ? "guide-repo-address-error" : undefined}
+          className="font-mono"
+        />
+        {invalid && (
+          <FieldError id="guide-repo-address-error" className="text-xs">
+            That is not a repository address. Open the repository on GitHub and
+            copy the address from your browser&apos;s address bar.
+          </FieldError>
+        )}
+      </Field>
+      <Button type="submit" disabled={!value.trim()}>
         Continue
-      </button>
+      </Button>
     </form>
   );
 };
@@ -188,6 +217,7 @@ const GuideDock = () => {
 
   const stepIndex = STEP_ORDER.indexOf(current);
   const onWizard = pathname === WIZARD_CREATE && guide.wizard;
+  const deployGuideShown = deployGuideOpen && current === "deploy";
   const detailEnv = detailIdOf(pathname)
     ? guide.environments.find((env) => String(env.id) === detailIdOf(pathname))
     : null;
@@ -231,296 +261,329 @@ const GuideDock = () => {
       ? `One form in ${guide.wizard.partCount} parts. You are in part ${guide.wizard.part}: ${guide.wizard.partTitle}.`
       : STEPS[current].description;
 
+  // One primary per step: its forward action. Step 2's is the form's
+  // Continue, so Open GitHub is secondary there.
   const actions = {
     aws: !guide.awsProgress && (
-      <button
-        type="button"
-        onClick={guide.connectAws}
-        className="btn-op-primary"
-      >
+      <Button type="button" onClick={guide.connectAws}>
         Connect AWS
-      </button>
+      </Button>
     ),
     repo: (
       <>
-        <a
-          href={GITHUB_NEW_REPO_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="btn-op-primary"
-        >
-          Open GitHub
-          <ExternalLink className="h-4 w-4" aria-hidden="true" />
-        </a>
+        <Button asChild variant="secondary">
+          <a
+            href={GITHUB_NEW_REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open GitHub
+            <ExternalLink aria-hidden="true" />
+          </a>
+        </Button>
         <RepoAddressForm onSave={guide.saveRepoUrl} />
       </>
     ),
     environment: !onWizard && (
-      <button
-        type="button"
-        onClick={() => navigate(WIZARD_CREATE)}
-        className="btn-op-primary"
-      >
+      <Button type="button" onClick={() => navigate(WIZARD_CREATE)}>
         Create environment
-      </button>
+      </Button>
     ),
     push: !detailEnv && guide.pushTarget && (
-      <button
+      <Button
         type="button"
         onClick={() => navigate(`/environments/${guide.pushTarget.id}`)}
-        className="btn-op-primary"
       >
         Open environment
-      </button>
+      </Button>
     ),
     deploy: (
       <>
-        <button
-          type="button"
-          onClick={() => setDeployGuideOpen(true)}
-          className="btn-op-primary"
-        >
+        <Button type="button" onClick={() => setDeployGuideOpen(true)}>
           Show me how
-        </button>
-        <button
-          type="button"
-          onClick={guide.markDeployed}
-          className="text-sm font-semibold text-accent hover:underline"
-        >
+        </Button>
+        <Button type="button" variant="ghost" onClick={guide.markDeployed}>
           Mark as done
-        </button>
+        </Button>
       </>
     ),
   }[current];
 
   return (
     <>
-      {guide.collapsed ? (
-        <button
-          type="button"
-          onClick={() => guide.setCollapsed(false)}
-          className="fixed bottom-4 left-4 z-[70] flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-full border border-border bg-surface py-2 pl-2 pr-4 text-left text-sm font-semibold text-primary shadow-2xl"
-        >
-          <ProgressRing done={guide.doneCount} size={30} />
-          <span className="min-w-0">
-            <span className="sr-only">Open the setup guide. </span>
-            Step {stepIndex + 1} of {STEP_ORDER.length} · {STEPS[current].title}
-          </span>
-          <ChevronUp className="h-4 w-4 text-tertiary" aria-hidden="true" />
-        </button>
-      ) : (
-        <aside
-          aria-label="Setup guide"
-          className="fixed bottom-4 left-4 z-[70] flex max-h-[calc(100vh-6rem)] w-[300px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-border bg-surface text-sm text-primary shadow-2xl"
-        >
-          <div className="flex items-center gap-3 border-b border-border px-4 py-3">
-            <ProgressRing done={guide.doneCount} size={40} />
-            <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-tertiary">
-                Setup guide · {guide.doneCount} of {STEP_ORDER.length} done
-              </p>
-              <h2 className="font-bold leading-snug">
-                Step {stepIndex + 1}: {STEPS[current].title}
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => guide.setCollapsed(true)}
-              aria-label="Collapse the setup guide"
-              className="rounded-lg border border-border p-1.5 text-tertiary hover:text-primary"
-            >
-              <Minus className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="custom-scrollbar overflow-y-auto">
-            {justDone && (
-              <p
-                role="status"
-                className="mx-3 mt-3 rounded-lg bg-primary-muted px-3 py-2 text-xs font-semibold accent-teal"
-              >
-                {justDone} Next step below.
-              </p>
-            )}
-            <ol className="space-y-0.5 p-2">
-              {/* Finished steps take one line between them; the ring and the
-                  header already count them. */}
-              {doneTitles.length > 0 && (
-                <li
-                  title={doneTitles.join(", ")}
-                  className="flex items-center gap-3 px-2 py-1.5 text-xs text-tertiary"
-                >
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-primary bg-primary text-inverse">
-                    <Check className="h-3 w-3" aria-hidden="true" />
-                  </span>
-                  <span className="truncate">
-                    Done: {doneTitles.join(" · ")}
-                  </span>
-                </li>
-              )}
-              {STEP_ORDER.map((id, index) => {
-                if (guide.steps[index].done) return null;
-                const isCurrent = id === current;
-                return (
-                  <li
-                    key={id}
-                    aria-current={isCurrent ? "step" : undefined}
-                    className={`flex gap-3 rounded-xl px-2 ${isCurrent ? "bg-surface-elevated py-2" : "py-1.5"}`}
+      <div
+        className={cn(
+          "fixed bottom-4 left-4 z-[70] transition-transform duration-(--dur-slow) ease-(--ease-out) md:group-has-[[data-slot=sidebar][data-state=expanded]]/sidebar-wrapper:[body:not(:has([data-slot$=dialog-content]))_&]:translate-x-(--sidebar-width) [body:has([data-slot=save-bar])_&]:bottom-24 [body:has([data-slot=wizard-footer])_&]:bottom-20",
+          deployGuideShown && "z-40",
+        )}
+      >
+        {guide.collapsed ? (
+          <button
+            type="button"
+            onClick={() => guide.setCollapsed(false)}
+            className="flex max-w-[calc(100vw-6rem)] items-center gap-2.5 rounded-full border bg-popover py-1.5 pr-3.5 pl-1.5 text-left text-sm font-medium text-popover-foreground shadow-lg transition-colors duration-(--dur-fast) outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11"
+          >
+            <ProgressRing done={guide.doneCount} size={30} />
+            <span className="min-w-0 truncate tabular-nums">
+              <span className="sr-only">Open the setup guide. </span>
+              Step {stepIndex + 1} of {STEP_ORDER.length} ·{" "}
+              {STEPS[current].title}
+            </span>
+            <ChevronUp
+              className="size-4 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+          </button>
+        ) : (
+          <aside
+            aria-label="Setup guide"
+            data-slot="guide-dock-panel"
+            className="flex max-h-[calc(100dvh-6rem)] w-75 max-w-[calc(100vw-6rem)] flex-col overflow-hidden rounded-xl border bg-popover text-sm text-popover-foreground shadow-lg [body:has([data-slot=save-bar])_&]:max-h-[calc(100dvh-11rem)] [body:has([data-slot=wizard-footer])_&]:max-h-[calc(100dvh-10rem)]"
+          >
+            <div className="flex shrink-0 items-center gap-3 border-b py-3 pr-2 pl-3">
+              <ProgressRing done={guide.doneCount} size={40} />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  Setup guide · {guide.doneCount} of {STEP_ORDER.length} done
+                </p>
+                <h2 className="leading-snug font-medium">
+                  Step {stepIndex + 1}: {STEPS[current].title}
+                </h2>
+              </div>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => guide.setCollapsed(true)}
+                    aria-label="Collapse the setup guide"
                   >
-                    <span
-                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 text-[10px] font-bold ${
-                        isCurrent
-                          ? "border-primary accent-teal"
-                          : "border-border text-tertiary"
-                      }`}
-                    >
-                      {index + 1}
+                    <Minus aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                {/* On the dock's layer: at the default z-50 the panel
+                    would cover most of it. */}
+                <TooltipContent className="z-[70]">
+                  Collapse the setup guide
+                </TooltipContent>
+              </Tooltip>
+            </div>
+
+            <div className="min-h-0 overflow-y-auto">
+              {justDone && (
+                <div role="status" className="mx-3 mt-3">
+                  <Callout
+                    variant="neutral"
+                    icon={CircleCheck}
+                    title={justDone}
+                  >
+                    Next step below.
+                  </Callout>
+                </div>
+              )}
+              <ol className="flex flex-col gap-0.5 p-2">
+                {/* Finished steps take one line between them; the ring and the
+                    header already count them. */}
+                {doneTitles.length > 0 && (
+                  <li
+                    title={doneTitles.join(", ")}
+                    className="flex items-center gap-3 px-2 py-1.5 text-xs text-muted-foreground"
+                  >
+                    <span className={cn(MARKER, "bg-primary/10 text-primary")}>
+                      <Check className="size-3.5" aria-hidden="true" />
                     </span>
-                    <div className="min-w-0 flex-1">
-                      <p className={isCurrent ? "font-bold" : "text-secondary"}>
-                        {STEPS[id].title}
-                      </p>
-                      {isCurrent && (
-                        <div className="mt-1.5 space-y-2.5">
-                          <p className="text-xs text-secondary">
-                            {description}
-                          </p>
-                          {points && (
-                            <ol className="space-y-1">
-                              {doneItems.length > 0 && (
-                                <li
-                                  title={doneItems
-                                    .map((item) => item.label)
-                                    .join(", ")}
-                                  className="flex items-center gap-2 text-xs text-tertiary"
-                                >
-                                  <Check
-                                    className="h-3 w-3 shrink-0"
-                                    aria-hidden="true"
-                                  />
-                                  <span className="truncate line-through">
-                                    {doneItems
-                                      .map((item) => item.label)
-                                      .join(" · ")}
-                                  </span>
-                                </li>
-                              )}
-                              {points
-                                .filter((item) => !doneItems.includes(item))
-                                .map((item) => (
-                                  <li
-                                    key={item.label}
-                                    aria-current={
-                                      item === point ? "step" : undefined
-                                    }
-                                    className={`flex items-center gap-2 text-xs ${
-                                      item.done
-                                        ? "text-tertiary"
-                                        : item === point
-                                          ? "font-semibold text-primary"
-                                          : "text-tertiary"
-                                    }`}
-                                  >
-                                    <span
-                                      aria-hidden="true"
-                                      className={`h-2 w-2 shrink-0 rounded-full ${
-                                        item.done
-                                          ? "bg-tertiary"
-                                          : item === point
-                                            ? "bg-primary"
-                                            : "border border-border"
-                                      }`}
-                                    />
-                                    <span
-                                      className={`min-w-0 flex-1 ${item.done ? "line-through" : ""}`}
-                                    >
-                                      {item.label}
-                                    </span>
-                                    {item.link && item.done && (
-                                      <a
-                                        href={item.link.href}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="shrink-0 font-semibold text-accent no-underline hover:underline"
-                                      >
-                                        Open again
-                                      </a>
-                                    )}
-                                    {/* Next to the thing it shows, instead of a
-                                        bar of its own under the panel. */}
-                                    {item === point && (
-                                      <button
-                                        type="button"
-                                        disabled={!targetFound}
-                                        aria-pressed={guide.showing}
-                                        onClick={() =>
-                                          guide.setShowing(!guide.showing)
-                                        }
-                                        className="shrink-0 font-semibold text-accent hover:underline disabled:cursor-not-allowed disabled:opacity-40 disabled:no-underline"
-                                      >
-                                        Show me where
-                                      </button>
-                                    )}
-                                  </li>
-                                ))}
-                            </ol>
-                          )}
-                          {point?.link && (
-                            <div className="space-y-1.5">
-                              <a
-                                href={point.link.href}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={markDeployKeysOpened}
-                                title={point.link.label}
-                                className="btn-op-primary"
-                              >
-                                Open deploy keys
-                                <ExternalLink
-                                  className="h-4 w-4"
-                                  aria-hidden="true"
-                                />
-                              </a>
-                              <ol className="list-decimal space-y-1 pl-4 text-xs text-secondary">
-                                <li>Paste the key into the Key box.</li>
-                                {/* Easy to miss on GitHub's form, and without
-                                    it every push is refused. */}
-                                <li className="rounded-md bg-warning-muted px-1.5 py-1 text-primary">
-                                  <strong className="text-warning">
-                                    Tick Allow write access.
-                                  </strong>{" "}
-                                  Without it, OpenPrime cannot send your code to
-                                  the repository.
-                                </li>
-                                <li>Click Add key.</li>
-                              </ol>
-                            </div>
-                          )}
-                          {hint && (
-                            <p className="text-xs font-semibold accent-teal">
-                              {hint}
-                            </p>
-                          )}
-                          {actions && (
-                            <div className="flex flex-wrap items-center gap-3">
-                              {actions}
-                            </div>
-                          )}
-                          {STEPS[current].note && (
-                            <p className="text-xs text-tertiary">
-                              {STEPS[current].note}
-                            </p>
-                          )}
-                        </div>
-                      )}
-                    </div>
+                    <span className="truncate">
+                      Done: {doneTitles.join(" · ")}
+                    </span>
                   </li>
-                );
-              })}
-            </ol>
-          </div>
-        </aside>
-      )}
+                )}
+                {STEP_ORDER.map((id, index) => {
+                  if (guide.steps[index].done) return null;
+                  const isCurrent = id === current;
+                  return (
+                    <li
+                      key={id}
+                      aria-current={isCurrent ? "step" : undefined}
+                      className={cn(
+                        "flex gap-3 rounded-lg px-2",
+                        isCurrent ? "bg-muted/40 py-2" : "py-1.5",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          MARKER,
+                          isCurrent
+                            ? "text-primary ring-2 ring-primary"
+                            : "text-muted-foreground ring-1 ring-border",
+                        )}
+                      >
+                        {index + 1}
+                      </span>
+                      <div className="min-w-0 flex-1 pt-0.5">
+                        <p
+                          className={
+                            isCurrent
+                              ? "font-medium text-foreground"
+                              : "text-muted-foreground"
+                          }
+                        >
+                          {STEPS[id].title}
+                        </p>
+                        {isCurrent && (
+                          <div className="mt-1.5 space-y-2.5">
+                            <p className="text-xs text-muted-foreground">
+                              {description}
+                            </p>
+                            {points && (
+                              <ol className="space-y-1">
+                                {doneItems.length > 0 && (
+                                  <li
+                                    title={doneItems
+                                      .map((item) => item.label)
+                                      .join(", ")}
+                                    className="flex items-center gap-2 text-xs text-muted-foreground"
+                                  >
+                                    <Check
+                                      className="size-3 shrink-0 text-primary"
+                                      aria-hidden="true"
+                                    />
+                                    <span className="truncate line-through">
+                                      {doneItems
+                                        .map((item) => item.label)
+                                        .join(" · ")}
+                                    </span>
+                                  </li>
+                                )}
+                                {points
+                                  .filter((item) => !doneItems.includes(item))
+                                  .map((item) => (
+                                    <li
+                                      key={item.label}
+                                      aria-current={
+                                        item === point ? "step" : undefined
+                                      }
+                                      className={cn(
+                                        "flex items-center gap-2 text-xs",
+                                        item === point
+                                          ? "font-medium text-foreground"
+                                          : "text-muted-foreground",
+                                      )}
+                                    >
+                                      <span
+                                        aria-hidden="true"
+                                        className={cn(
+                                          "size-2 shrink-0 rounded-full",
+                                          item.done
+                                            ? "bg-muted-foreground"
+                                            : item === point
+                                              ? "bg-primary"
+                                              : "ring-1 ring-border ring-inset",
+                                        )}
+                                      />
+                                      <span
+                                        className={cn(
+                                          "min-w-0 flex-1",
+                                          item.done && "line-through",
+                                        )}
+                                      >
+                                        {item.label}
+                                      </span>
+                                      {item.link && item.done && (
+                                        <a
+                                          href={item.link.href}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className={cn(
+                                            INLINE_LINK,
+                                            "shrink-0",
+                                          )}
+                                        >
+                                          Open again
+                                        </a>
+                                      )}
+                                      {/* Next to the thing it shows, instead of a
+                                          bar of its own under the panel. */}
+                                      {item === point && (
+                                        <button
+                                          type="button"
+                                          disabled={!targetFound}
+                                          aria-pressed={guide.showing}
+                                          onClick={() =>
+                                            guide.setShowing(!guide.showing)
+                                          }
+                                          className={cn(
+                                            INLINE_LINK,
+                                            "shrink-0 disabled:cursor-not-allowed disabled:no-underline disabled:opacity-50",
+                                          )}
+                                        >
+                                          Show me where
+                                        </button>
+                                      )}
+                                    </li>
+                                  ))}
+                              </ol>
+                            )}
+                            {point?.link && (
+                              <div className="space-y-2">
+                                <Button asChild>
+                                  <a
+                                    href={point.link.href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={markDeployKeysOpened}
+                                    title={point.link.label}
+                                  >
+                                    Open deploy keys
+                                    <ExternalLink aria-hidden="true" />
+                                  </a>
+                                </Button>
+                                <ol className="list-decimal space-y-1.5 pl-4 text-xs text-muted-foreground">
+                                  <li>Paste the key into the Key box.</li>
+                                  {/* Easy to miss on GitHub's form, and without
+                                      it every push is refused. */}
+                                  <li>
+                                    <Callout
+                                      variant="warning"
+                                      className="text-xs"
+                                    >
+                                      <strong className="font-medium">
+                                        Tick Allow write access.
+                                      </strong>{" "}
+                                      Without it, OpenPrime cannot send your
+                                      code to the repository.
+                                    </Callout>
+                                  </li>
+                                  <li>Click Add key.</li>
+                                </ol>
+                              </div>
+                            )}
+                            {hint && (
+                              <p className="text-xs font-medium text-foreground">
+                                {hint}
+                              </p>
+                            )}
+                            {actions && (
+                              <div className="flex flex-wrap items-center gap-2">
+                                {actions}
+                              </div>
+                            )}
+                            {STEPS[current].note && (
+                              <p className="text-xs text-muted-foreground">
+                                {STEPS[current].note}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          </aside>
+        )}
+      </div>
 
       <GuideSpotlight
         target={guide.collapsed ? null : point?.target}
@@ -539,7 +602,7 @@ const GuideDock = () => {
       />
 
       <DeployGuideDialog
-        isOpen={deployGuideOpen && current === "deploy"}
+        isOpen={deployGuideShown}
         repoUrl={repoUrlOf(guide.pushTarget) || guide.repoUrl}
         rememberedAwsKey={guide.connectedAwsKey}
         onClose={closeDeployGuide}

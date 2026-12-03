@@ -247,6 +247,44 @@ describe("SshKeyTabs", () => {
     await waitFor(() => expect(generateSshKeyPair).toHaveBeenCalledTimes(2));
   });
 
+  // Editing an environment with a key: the deploy keys hint and its GitHub
+  // link show before "Generate replacement key" too, and only once (the
+  // guide's spotlight finds the link by its data-guide).
+  it.each([
+    ["before a key is generated", { pair: null, status: "idle" }],
+    ["while a key is generated", { pair: null, status: "generating" }],
+    ["after a key is generated", {}],
+  ])("shows the deploy keys hint and link once %s", (_, overrides) => {
+    const { container } = render(
+      <SshKeyTabs
+        sshKeys={controller(overrides)}
+        gitRepository={{
+          url: "git@github.com:acme/infra.git",
+          sshKeyConfigured: true,
+        }}
+      />,
+    );
+    const panel = within(
+      screen.getByRole("tabpanel", { name: "Generate in browser" }),
+    );
+    const hint = panel.getByText("Allow write access").closest("p");
+    expect(hint).toBeVisible();
+    expect(hint).toHaveTextContent(
+      "Add the public key to your repository's deploy keys and tick Allow write access; without it the push is refused.",
+    );
+    expect(
+      panel.getByRole("link", { name: "Open deploy keys for acme/infra" }),
+    ).toHaveAttribute(
+      "href",
+      "https://github.com/acme/infra/settings/keys/new",
+    );
+    expect(
+      container.ownerDocument.querySelectorAll(
+        '[data-guide="wizard-deploy-keys-link"]',
+      ),
+    ).toHaveLength(1);
+  });
+
   it("keeps the pasted key as an editable private-key input with existing-key help", () => {
     const sshKeys = controller({ mode: "manual" });
     render(

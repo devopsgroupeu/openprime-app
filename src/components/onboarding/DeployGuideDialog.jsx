@@ -1,6 +1,19 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, Rocket, X } from "lucide-react";
-import CopyButton from "./CopyButton";
+import { CircleCheck, ExternalLink, Rocket } from "lucide-react";
+import { Callout } from "@/components/shared/callout";
+import { CopyButton } from "@/components/shared/copy-button";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Spinner } from "@/components/ui/spinner";
 import { githubPages } from "../../utils/repoAddress";
 import {
   AWS_CLOUDSHELL_URL,
@@ -22,25 +35,42 @@ import { generateSshKeyPair } from "../../utils/sshKeyPair";
 // Nothing secret is kept: the AWS line is split in the browser, and the Argo
 // CD key exists only while this dialog is open.
 
+const MASK = "\u2022".repeat(12);
+
+// Inline text actions, as elsewhere in the app.
+const INLINE_ACTION =
+  "rounded-sm text-foreground underline underline-offset-2 outline-none hover:text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring";
+const STEPS = "list-decimal space-y-1 pl-5 text-sm text-muted-foreground";
+const EMPHASIS = "font-medium text-foreground";
+
 const LinkButton = ({ href, children }) =>
   href ? (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="btn-op-primary"
-    >
-      {children}
-      <ExternalLink className="h-4 w-4" aria-hidden="true" />
-    </a>
+    <Button asChild variant="secondary">
+      <a href={href} target="_blank" rel="noopener noreferrer">
+        {children}
+        <ExternalLink aria-hidden />
+      </a>
+    </Button>
   ) : null;
 
+// One part of the deployment: its number on a marker like the wizard
+// stepper's, then its content. The marker is decorative; the heading keeps
+// its "1. " for screen readers.
 const Section = ({ number, title, children }) => (
-  <li className="space-y-3">
-    <h3 className="text-sm font-bold text-primary">
-      {number}. {title}
-    </h3>
-    {children}
+  <li className="flex gap-3">
+    <span
+      aria-hidden
+      className="flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium text-muted-foreground tabular-nums ring-1 ring-border"
+    >
+      {number}
+    </span>
+    <div className="flex min-w-0 flex-1 flex-col items-start gap-3 pt-0.5">
+      <h3 className="text-sm font-medium">
+        <span className="sr-only">{`${number}. `}</span>
+        {title}
+      </h3>
+      {children}
+    </div>
   </li>
 );
 
@@ -64,15 +94,6 @@ const DeployGuideDialog = ({
   const askForLine = !rememberedAwsKey || pasting;
   const pages = githubPages(repoUrl);
 
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const onKey = (event) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [isOpen, onClose]);
-
   // Closed means forgotten: the line carries the AWS secret.
   useEffect(() => {
     if (isOpen) return;
@@ -95,8 +116,6 @@ const DeployGuideDialog = ({
     }
   };
 
-  if (!isOpen) return null;
-
   const secrets = [
     {
       name: "AWS_ACCESS_KEY_ID",
@@ -106,7 +125,7 @@ const DeployGuideDialog = ({
     {
       name: "AWS_SECRET_ACCESS_KEY",
       value: aws?.secretKey,
-      shown: aws ? "••••••••••••" : "From the line above",
+      shown: aws ? MASK : "From the line above",
     },
     {
       name: "TF_VAR_GIT_REPO_SSH_KEY",
@@ -116,89 +135,94 @@ const DeployGuideDialog = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="deploy-guide-title"
-        className="flex max-h-[calc(100vh-2rem)] w-full max-w-2xl flex-col rounded-2xl border border-border bg-surface shadow-xl"
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      {/* Standard layers: while this dialog is open the setup guide's dock
+          drops under the overlay (GuideDock), as main's scrim covered it.
+          Only Escape and the close buttons close it: a stray click outside
+          would throw away the pasted line and the Argo CD key. */}
+      <DialogContent
+        size="lg"
+        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0"
+        onInteractOutside={(event) => event.preventDefault()}
       >
-        <div className="flex items-center justify-between border-b border-border p-6">
-          <h2
-            id="deploy-guide-title"
-            className="flex items-center gap-2 text-xl font-bold text-primary"
-          >
-            <Rocket className="h-6 w-6 text-accent" aria-hidden="true" />
+        <DialogHeader className="border-b p-4 pr-12">
+          <DialogTitle className="flex items-center gap-2">
+            <Rocket
+              className="size-4 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
             Start the deployment
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded-lg p-2 text-tertiary hover:bg-surface-elevated hover:text-primary"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <div className="custom-scrollbar overflow-y-auto p-6">
-          <p className="text-sm text-secondary">
+          </DialogTitle>
+          <DialogDescription>
             Your repository&apos;s pipeline builds everything in your AWS
             account. It needs a few things on GitHub first. Keep this window
             open until you are done.
-          </p>
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
           {!pages && (
-            <p className="mt-3 text-sm text-warning">
+            <Callout variant="warning">
               Your repository is not on github.com, so there are no links here.
               The steps are the same with your Git provider.
-            </p>
+            </Callout>
           )}
 
-          <ol className="mt-6 space-y-7">
+          <ol className="flex flex-col gap-6">
             <Section number={1} title="Let Argo CD read your repository">
-              <p className="text-sm text-secondary">
+              <p className="text-sm text-muted-foreground">
                 Argo CD runs in your cluster and reads the repository with a key
                 of its own. OpenPrime creates it here.
               </p>
               {argoKey ? (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <code className="min-w-0 flex-1 truncate rounded-lg border border-border bg-background px-3 py-2 text-xs text-secondary">
+                <>
+                  <div className="flex w-full items-center gap-2">
+                    <code className="min-w-0 flex-1 truncate rounded-lg border bg-muted/40 px-2.5 py-1.5 font-mono text-xs text-muted-foreground">
                       {argoKey.publicKey}
                     </code>
                     <CopyButton
-                      value={argoKey.publicKey}
+                      text={argoKey.publicKey}
                       label="Copy the Argo CD public key"
                     />
                   </div>
                   <LinkButton href={pages?.deployKeysNew}>
                     Open deploy keys
                   </LinkButton>
-                  <ol className="list-decimal space-y-1 pl-5 text-sm text-secondary">
+                  <ol className={STEPS}>
                     <li>Title: argocd. Paste the key into the Key box.</li>
                     {/* The opposite of OpenPrime's own key: this one must
                         not be able to push. */}
-                    <li className="rounded-md bg-warning-muted px-1.5 py-1 text-primary">
-                      <strong className="text-warning">
-                        Leave Allow write access unticked.
-                      </strong>{" "}
-                      Argo CD only reads.
+                    <li>
+                      <Callout variant="warning">
+                        <strong className="font-medium">
+                          Leave Allow write access unticked.
+                        </strong>{" "}
+                        Argo CD only reads.
+                      </Callout>
                     </li>
                     <li>Click Add key.</li>
                   </ol>
-                </div>
+                </>
               ) : (
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
                   onClick={createArgoKey}
                   disabled={generating}
-                  className="btn-op-secondary"
                 >
-                  {generating ? "Creating the key…" : "Create the Argo CD key"}
-                </button>
+                  {generating ? <Spinner aria-hidden /> : null}
+                  {generating
+                    ? "Creating the key..."
+                    : "Create the Argo CD key"}
+                </Button>
               )}
               {keyError && (
-                <p role="alert" className="text-sm text-danger">
+                <p role="alert" className="text-sm text-destructive">
                   {keyError}
                 </p>
               )}
@@ -206,37 +230,37 @@ const DeployGuideDialog = ({
 
             <Section number={2} title="Give the pipeline its three secrets">
               {askForLine ? (
-                <>
-                  <label
+                <div className="grid w-full gap-2">
+                  <Label
                     htmlFor="deploy-guide-line"
-                    className="block text-sm text-secondary"
+                    className="block leading-5 font-normal text-muted-foreground"
                   >
                     Paste the line the AWS command printed in step 1 of the
                     guide. It is still in your AWS terminal. It is only split
                     here, never saved.
-                  </label>
-                  <input
+                  </Label>
+                  <Input
                     id="deploy-guide-line"
                     type="password"
                     autoComplete="off"
                     value={line}
                     onChange={(event) => setLine(event.target.value)}
-                    placeholder="openprime:123456789012:AKIA…"
-                    className="w-full rounded-lg border border-border bg-background px-4 py-2 text-primary"
+                    placeholder="openprime:123456789012:AKIA..."
+                    className="font-mono"
                   />
                   {line.trim() && !aws && (
-                    <p className="text-sm text-danger">
+                    <p className="text-sm text-destructive">
                       That is not the line the command prints. Copy the whole
                       line that starts with openprime:
                     </p>
                   )}
-                  <p className="text-xs text-tertiary">
+                  <p className="text-xs text-muted-foreground">
                     Lost it?{" "}
                     <button
                       type="button"
                       onClick={() => setShowCommand((open) => !open)}
                       aria-expanded={showCommand}
-                      className="font-semibold text-accent hover:underline"
+                      className={INLINE_ACTION}
                     >
                       Run the AWS command again
                     </button>
@@ -244,64 +268,83 @@ const DeployGuideDialog = ({
                   </p>
                   {showCommand && (
                     <div className="flex flex-wrap items-center gap-2">
-                      <a
-                        href={AWS_CLOUDSHELL_URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn-op-secondary"
-                      >
-                        Open AWS CloudShell
-                        <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                      </a>
+                      <Button asChild variant="secondary">
+                        <a
+                          href={AWS_CLOUDSHELL_URL}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Open AWS CloudShell
+                          <ExternalLink aria-hidden />
+                        </a>
+                      </Button>
                       <CopyButton
-                        value={AWS_CONNECT_COMMAND}
+                        text={AWS_CONNECT_COMMAND}
                         label="Copy the AWS command"
+                        visibleLabel="Copy"
                       />
                     </div>
                   )}
-                </>
+                </div>
               ) : (
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-success">
+                <Callout
+                  variant="neutral"
+                  icon={CircleCheck}
+                  className="w-full"
+                >
                   The AWS key from step 1 is filled in below. It is kept only
-                  while this page is open.
+                  while this page is open.{" "}
                   <button
                     type="button"
                     onClick={() => setPasting(true)}
-                    className="font-semibold text-accent hover:underline"
+                    className={INLINE_ACTION}
                   >
                     Paste a different line
                   </button>
-                </p>
+                </Callout>
               )}
-              <div className="overflow-x-auto rounded-xl border border-border">
-                <table className="w-full text-left text-xs">
+              {/* Fixed columns, so on a phone the long names wrap and every
+                  copy button stays in view instead of scrolling sideways. */}
+              <div className="w-full overflow-x-auto rounded-xl ring-1 ring-border ring-inset">
+                <table className="w-full table-fixed text-left text-xs">
                   <thead>
-                    <tr className="text-tertiary">
-                      <th className="px-3 py-2 font-semibold">Name</th>
-                      <th className="px-3 py-2 font-semibold">Secret</th>
+                    <tr className="text-muted-foreground">
+                      <th className="w-[55%] px-3 py-2 font-medium">Name</th>
+                      <th className="px-3 py-2 font-medium">Secret</th>
                     </tr>
                   </thead>
                   <tbody>
                     {secrets.map((secret) => (
-                      <tr key={secret.name} className="border-t border-border">
-                        <td className="px-3 py-2">
+                      <tr key={secret.name} className="border-t">
+                        <td className="px-3 py-1.5">
                           <div className="flex items-center justify-between gap-2">
-                            <code className="text-primary">{secret.name}</code>
+                            <code className="min-w-0 font-mono break-all text-foreground">
+                              {secret.name}
+                            </code>
                             <CopyButton
-                              value={secret.name}
+                              text={secret.name}
                               label={`Copy the name ${secret.name}`}
+                              size="icon-xs"
                             />
                           </div>
                         </td>
-                        <td className="px-3 py-2">
+                        <td className="px-3 py-1.5">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="truncate text-secondary">
+                            <span className="truncate text-muted-foreground">
                               {secret.shown}
                             </span>
-                            <CopyButton
-                              value={secret.value}
-                              label={`Copy the secret for ${secret.name}`}
-                            />
+                            {/* Off until there is a value to copy; the
+                                fieldset disables the button inside. */}
+                            <fieldset
+                              disabled={!secret.value}
+                              className="flex shrink-0"
+                            >
+                              <CopyButton
+                                text={secret.value}
+                                label={`Copy the secret for ${secret.name}`}
+                                size="icon-xs"
+                              />
+                            </fieldset>
                           </div>
                         </td>
                       </tr>
@@ -310,7 +353,7 @@ const DeployGuideDialog = ({
                 </table>
               </div>
               <LinkButton href={pages?.secretsNew}>Open New secret</LinkButton>
-              <p className="text-sm text-secondary">
+              <p className="text-sm text-muted-foreground">
                 For each row: paste the name, paste the secret, click Add
                 secret. Then open the page again for the next row.
               </p>
@@ -322,32 +365,30 @@ const DeployGuideDialog = ({
               </LinkButton>
               {/* Labels as GitHub shows them for this workflow's
                   workflow_dispatch inputs (terraform-deploy.yml). */}
-              <ol className="list-decimal space-y-1 pl-5 text-sm text-secondary">
+              <ol className={STEPS}>
                 <li>
-                  Click <strong className="text-primary">Run workflow</strong>{" "}
-                  on the right, above the list of runs.
+                  Click <strong className={EMPHASIS}>Run workflow</strong> on
+                  the right, above the list of runs.
                 </li>
                 <li>Leave the branch as it is.</li>
                 <li>
                   Under{" "}
-                  <strong className="text-primary">
-                    Terraform action to run
-                  </strong>
-                  , choose <strong className="text-primary">apply</strong>.
+                  <strong className={EMPHASIS}>Terraform action to run</strong>,
+                  choose <strong className={EMPHASIS}>apply</strong>.
                 </li>
                 <li>
                   Leave{" "}
-                  <strong className="text-primary">
+                  <strong className={EMPHASIS}>
                     Destroy without taking a final DB snapshot
                   </strong>{" "}
                   unticked.
                 </li>
                 <li>
                   Click the green{" "}
-                  <strong className="text-primary">Run workflow</strong> button.
+                  <strong className={EMPHASIS}>Run workflow</strong> button.
                 </li>
               </ol>
-              <p className="text-xs text-tertiary">
+              <p className="text-xs text-muted-foreground">
                 The run shows up in the list after a few seconds. It prepares a
                 plan first, then waits for your approval.
               </p>
@@ -355,10 +396,10 @@ const DeployGuideDialog = ({
 
             <Section number={4} title="Approve it, twice">
               <LinkButton href={pages?.issues}>Open issues</LinkButton>
-              <ol className="list-decimal space-y-1 pl-5 text-sm text-secondary">
+              <ol className={STEPS}>
                 <li>
                   Open the issue{" "}
-                  <strong className="text-primary">
+                  <strong className={EMPHASIS}>
                     Approve Terraform apply (AWS)
                   </strong>
                   . It appears a few minutes after the start, once the plan is
@@ -367,38 +408,42 @@ const DeployGuideDialog = ({
                 <li>
                   <span className="inline-flex flex-wrap items-center gap-2">
                     Post this comment:
-                    <code className="rounded-lg border border-border bg-background px-2 py-1 text-primary">
+                    <code className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
                       approve
                     </code>
-                    <CopyButton value="approve" label="Copy approve" />
+                    <CopyButton
+                      text="approve"
+                      label="Copy approve"
+                      size="icon-xs"
+                    />
                   </span>
                 </li>
                 <li>
                   When the AWS part is built (with a cluster this takes 15
                   minutes or more), a second issue appears:{" "}
-                  <strong className="text-primary">
+                  <strong className={EMPHASIS}>
                     Approve Terraform apply (Kubernetes)
                   </strong>
                   . Approve it the same way.
                 </li>
               </ol>
-              <p className="text-xs text-tertiary">
+              <p className="text-xs text-muted-foreground">
                 Each request expires after 55 minutes.
               </p>
             </Section>
           </ol>
         </div>
 
-        <div className="flex flex-wrap justify-end gap-3 border-t border-border p-6">
-          <button type="button" onClick={onClose} className="btn-op-secondary">
+        <DialogFooter className="border-t p-4">
+          <Button type="button" variant="ghost" onClick={onClose}>
             Close
-          </button>
-          <button type="button" onClick={onDone} className="btn-op-primary">
+          </Button>
+          <Button type="button" onClick={onDone}>
             Both approved, done
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 };
 

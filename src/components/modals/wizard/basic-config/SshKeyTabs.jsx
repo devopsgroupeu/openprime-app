@@ -77,6 +77,39 @@ export default function SshKeyTabs({ sshKeys: keyState, gitRepository }) {
   const markGuide = (progress) =>
     setGuideWizard?.((prev) => prev && { ...prev, ...progress });
 
+  // Shown on the generate tab in every state: beside the generated key, else
+  // above the closing note (before a key exists, e.g. editing an environment
+  // whose key is configured). Rendered in one place at a time, because the
+  // guide's spotlight finds the link by its data-guide.
+  const deployKeysNote = (
+    <p className="text-xs text-muted-foreground">
+      Add the public key to your repository&apos;s deploy keys and tick{" "}
+      <strong className="font-medium text-foreground">
+        Allow write access
+      </strong>
+      ; without it the push is refused.
+      {deployKeys ? (
+        <>
+          {" "}
+          <a
+            href={deployKeys.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-guide="wizard-deploy-keys-link"
+            onClick={() => markGuide({ deployKeysOpened: true })}
+            className="rounded-sm text-foreground underline underline-offset-2 outline-none hover:text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {deployKeys.label}
+            <ExternalLink
+              aria-hidden
+              className="ml-1 inline size-3.5 align-text-bottom"
+            />
+          </a>
+        </>
+      ) : null}
+    </p>
+  );
+
   return (
     // Both panels stay mounted (hidden when inactive) so a half-typed key and
     // the generated pair survive a tab switch. Manual activation: switching
@@ -247,33 +280,7 @@ export default function SshKeyTabs({ sshKeys: keyState, gitRepository }) {
                     ? "This generated key is selected for saving."
                     : "This generated key is not selected."}
                 </p>
-                <p className="text-xs text-muted-foreground">
-                  Add the public key to your repository&apos;s deploy keys and
-                  tick{" "}
-                  <strong className="font-medium text-foreground">
-                    Allow write access
-                  </strong>
-                  ; without it the push is refused.
-                  {deployKeys ? (
-                    <>
-                      {" "}
-                      <a
-                        href={deployKeys.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        data-guide="wizard-deploy-keys-link"
-                        onClick={() => markGuide({ deployKeysOpened: true })}
-                        className="rounded-sm text-foreground underline underline-offset-2 outline-none hover:text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {deployKeys.label}
-                        <ExternalLink
-                          aria-hidden
-                          className="ml-1 inline size-3.5 align-text-bottom"
-                        />
-                      </a>
-                    </>
-                  ) : null}
-                </p>
+                {deployKeysNote}
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-2">
                 {!keyState.isSelected && (
@@ -306,6 +313,7 @@ export default function SshKeyTabs({ sshKeys: keyState, gitRepository }) {
             {downloadError}
           </p>
         )}
+        {!keyState.pair && deployKeysNote}
         <p className="text-xs text-muted-foreground">
           Generated in your browser. The selected private key is sent to
           OpenPrime when you save. Download a backup: drafts never keep private

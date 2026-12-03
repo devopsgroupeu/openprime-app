@@ -200,6 +200,9 @@ const CloudCredentialModal = ({
       >
         <DialogContent
           size={quick ? "lg" : "md"}
+          // The three connect steps are taller than a small phone: scroll
+          // inside the dialog instead of cutting off Connect.
+          className={quick ? "max-h-[calc(100dvh-2rem)] overflow-y-auto" : ""}
           onInteractOutside={modal ? undefined : (e) => e.preventDefault()}
         >
           <DialogHeader>

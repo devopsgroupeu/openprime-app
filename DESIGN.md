@@ -160,9 +160,10 @@ buttons, switches, checkboxes, radios and tab triggers.
 | Menus, select lists, toasts, Aura launcher, greeting and window | `border shadow-lg`                                                               |
 | Dialogs, sheets, SaveBar / tooltips                             | `border shadow-xl` / `shadow-sm`                                                 |
 
-No side-stripe borders, glows or nested cards. Z-index: `z-70` toasts (above dialogs), `z-50`
-portalled overlays and the skip link, `z-40` floating Aura (under every overlay), `z-20` SaveBar,
-`z-10` card actions and controls above a stretched link. Do not add layers.
+No side-stripe borders, glows or nested cards. Z-index: `z-70` toasts and the setup guide's dock
+with its tooltip (above dialogs, 6.4a), `z-[66]` / `z-[65]` the guide's spotlight callout / ring,
+`z-50` portalled overlays and the skip link, `z-40` floating Aura (under every overlay), `z-20`
+SaveBar, `z-10` card actions and controls above a stretched link. Do not add layers.
 
 ### 3.7 Focus (MUST)
 
@@ -191,8 +192,10 @@ by script (the wizard step h1, `PageHeader headingRef`) is `outline-none` and an
 | Loading                      | `animate-pulse` skeletons, `Spinner`, Aura's animated mark                                                         |
 
 Only transform, opacity and filter animate (color and box-shadow on hover); nothing over 240 ms but
-spinners; no JS animation library. Under `prefers-reduced-motion`, `src/index.css` clamps animations
-and transitions to 0.01 ms, overlays keep a `--dur-fast` fade, spinners turn, `AuraMark` is static.
+spinners and loops (skeleton pulse, the setup guide's `guide-pulse` ring, 1.6 s); no JS animation
+library. Under `prefers-reduced-motion`, `src/index.css` clamps animations and transitions to
+0.01 ms, overlays keep a `--dur-fast` fade, spinners turn, `AuraMark` is static, the guide's pulse
+stops and its static ring stays.
 
 ### 3.9 Dark mode
 
@@ -220,7 +223,7 @@ the page, below the card) with the white-wordmark logo, the logo tile stays whit
 | Shortcuts         | `src/lib/shortcuts.js`: Cmd/Ctrl+K palette, Cmd/Ctrl+B sidebar, Cmd/Ctrl+/ shortcuts dialog (`KeyboardShortcutsDialog.jsx`).                                                                                                                                                                                    |
 | Waits and crashes | While the catalog loads, the list and detail pages show their loading state, the wizard `WizardPageSkeleton`; other pages do not wait. `ErrorBoundary resetKey={pathname} fallback={PageCrash}` keeps the shell when a page crashes; a route change clears it. The root boundary in `App.jsx` is full screen.   |
 | Floating Aura     | `AuraChatButton hidden={wizard} greet={list}`: on every page but the wizard, where it stays mounted so its conversation survives; `greet` (`/environments` once the list shows its data, `useAuraGreeting`) shows the greeting once per page load (6.4).                                                        |
-| Setup guide       | `GuideDock` (`onboarding/`, state in `OnboardingContext` from `App.jsx`): bottom-left on every page, the wizard included, while Aura keeps the bottom-right; inside the shell for its tooltip provider. It renders nothing without an `OnboardingProvider`.                                                     |
+| Setup guide       | `GuideDock` (`onboarding/`, state in `OnboardingContext` from `App.jsx`): bottom-left on every page and the wizard, beside the expanded sidebar from md; Aura keeps the bottom-right. In the shell for its tooltip provider. Renders nothing without an `OnboardingProvider` or after the five steps (6.4a).    |
 | Skip link, title  | `SkipLink` ("Skip to content" to `#main`); tab title "<page> - OpenPrime" via `PageHeader` or `useDocumentTitle`.                                                                                                                                                                                               |
 
 ### 4.2 Pages: width, header, list, detail, settings
@@ -685,6 +688,94 @@ Skeletons: `ListPageSkeleton`, `DetailPageSkeleton`, `SettingsPageSkeleton tab` 
 - Conversations and drafts live above each surface, so closing or a wizard visit loses nothing.
   Requests to `/ai/chat` never carry Helm values text.
 
+### 6.4a Setup guide (`onboarding/`, `src/contexts/OnboardingContext.jsx`)
+
+- State: `OnboardingProvider` (`App.jsx`, above the routes; it waits for the environments list)
+  works out five steps (`guideSteps.js` `STEP_ORDER`): "Connect your AWS account", "Create an empty
+  repository on GitHub", "Describe your environment", "Send the code to your repository" and "Start
+  the deployment". They tick from real data (a saved AWS key, an environment, a successful push);
+  what the app cannot see (the repository address, the deployment) and whether the guide is
+  collapsed live in the user's preferences (`onboarding`), so it reads the same on every device.
+  Pages that host a step report their progress (`setAwsProgress` from `AwsQuickConnect`, `setWizard`
+  from the wizard). The steps' words (titles, descriptions, notes, points and the spotlight's text)
+  live in `guideSteps.js`, shared by the dock and its tests.
+- Dock (`GuideDock.jsx`): fixed `bottom-4 left-4 z-[70]`. From md, while the sidebar is expanded, it
+  moves right by `translate-x-(--sidebar-width)` (`--dur-slow`, `--ease-out`, like the sidebar) into
+  the content, clear of the user menu; collapsed, offcanvas or below md it stays at `left-4`. Above a
+  SaveBar it moves to `bottom-24` like Aura, and `max-w-[calc(100vw-6rem)]` leaves the Aura launcher
+  its corner. It sits above dialogs (`z-50`), so it stays usable next to the AWS dialog, and drops to
+  `z-40` (under the overlay, inert like the page) while its own deploy guide is open. It goes away
+  once all five steps are done, with the toast "Your first environment is set up.".
+- Collapsed: one line, never closed for good: a pill
+  `rounded-full border bg-popover py-1.5 pr-3.5 pl-1.5 text-sm font-medium shadow-lg`
+  (`max-md:min-h-11`) with a 30 px progress ring, "Step N of 5" and the step title (truncated; sr-only
+  "Open the setup guide.") and a `ChevronUp`.
+- Expanded: `aside` "Setup guide", `w-75 rounded-xl border bg-popover text-sm shadow-lg`, at most
+  `calc(100dvh-6rem)` tall (`11rem` above a SaveBar), the body scrolls. Header `border-b`: a 40 px
+  ring (track `stroke-border`, progress `stroke-primary`, "N/5" `text-xs font-semibold tabular-nums`),
+  the label "Setup guide" with "N of 5 done" (`text-xs text-muted-foreground`), the h2
+  "Step N: <title>" (`font-medium`) and a ghost `icon-sm` "Collapse the setup guide" whose tooltip
+  takes the dock's layer (`z-[70]`).
+- Steps: finished steps share one muted line ("Done:" and their titles) with a check marker; the
+  others use the wizard stepper's markers (`size-6 rounded-full`): done `bg-primary/10 text-primary`
+  check, current `ring-2 ring-primary` (`aria-current="step"`, row `bg-muted/40`), upcoming
+  `ring-1 ring-border` muted. The current step opens up: its description (xs muted; in the wizard
+  "One form in N parts. You are in part N: <part>."), on a page that hosts the step its points (the
+  AWS dialog's three parts, the wizard's fields, Push to git or Edit on the detail page) as `size-2`
+  dots (`bg-primary` the current one; done ones struck through on one shared line), the action row
+  and the step's note. A step that ticks shows for 8 s a neutral `Callout` with `CircleCheck` (its
+  `doneText`, "Next step below.") in a `role="status"` region.
+- Actions: one primary per step, its forward action: "Connect AWS", step 2's "Continue" (with a
+  secondary "Open GitHub"), "Create environment", "Open environment", "Show me how" (with a ghost
+  "Mark as done"). Next to the current point the inline link "Show me where" (`aria-pressed`,
+  disabled until its element is on screen); a done point that opens a page keeps "Open again". The
+  deploy keys point adds a primary "Open deploy keys" and the three clicks on GitHub, "Tick Allow
+  write access." in a warning `Callout`. External links open a new tab (`rel="noopener noreferrer"`)
+  with the `ExternalLink` icon.
+- Step 2 form: `Field` "Created it? Paste the address from your browser:", a mono `Input`
+  (`guide-repo-address`) and "Continue", off while empty; a wrong address shows a `FieldError`
+  (`aria-invalid`, `aria-describedby`). Back from GitHub in another tab, the empty field takes focus.
+- Spotlight (`GuideSpotlight.jsx`): while the dock is expanded, the current point's element gets a
+  ring 6 px around it, `fixed z-[65] rounded-xl border-2 border-primary`, with the `guide-pulse`
+  ring pulsing outwards (`src/index.css`, transform and opacity). Its position is read every frame,
+  so it follows scrolling and elements that appear late (a dialog opening). "Show me where" adds the
+  overlay scrim around the ring (`shadow-[0_0_0_9999px] shadow-black/15 dark:shadow-black/60`,
+  fading by opacity at `--dur-base`), scrolls the element into view and opens a 320 px callout below
+  it (above when there is no room): `role="dialog" aria-modal="false"`,
+  `z-[66] motion-enter rounded-xl border bg-popover p-4 shadow-lg`, title `font-semibold`, muted
+  text, primary "Got it". Escape or "Got it" ends it, and the next step starts quiet. Only the
+  callout takes pointer events, so the page stays usable. Under reduced motion the pulse stops and
+  the static primary ring stays.
+- Deploy guide (`DeployGuideDialog.jsx`, step 5's "Show me how"): `Dialog size="lg"`, content
+  `flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0`: header `border-b` ("Start the deployment" with
+  a muted `Rocket`, the description), a scrolling body `p-4`, footer `border-t` (ghost "Close",
+  primary "Both approved, done"). Four parts on the stepper's markers (decorative; each h3 keeps its
+  "1. " for screen readers): the Argo CD key (secondary "Create the Argo CD key", "Creating the
+  key..." with a `Spinner`), the three secrets (the AWS key from step 1 or a pasted line, then a row
+  group table with `icon-xs` `CopyButton`s, each off until it has a value), starting the pipeline
+  and approving it twice. GitHub pages are secondary link buttons; a repository not on github.com
+  gets a warning `Callout` and no links. Escape, the X and "Close" close it, an outside click does
+  not (it would lose the pasted line and the key), and closing forgets both.
+- AWS quick connect (`modals/AwsQuickConnect.jsx`): adding an AWS credential (the dock's "Connect
+  AWS", Settings) opens `CloudCredentialModal` on it: "Connect your AWS account", `size="lg"`,
+  scrolling inside `max-h-[calc(100dvh-2rem)]`. A numbered list on the stepper's markers: "Open the
+  AWS terminal" (secondary "Open AWS CloudShell"), "Copy this command, paste it into the terminal and
+  press Enter" (the command in the code block style
+  `rounded-lg border bg-muted/40 p-3 font-mono text-xs leading-5`, scrolling past `max-h-28`;
+  secondary "Copy command", then "Copied"), "Paste the line it prints, starting with openprime:" (a
+  mono password `Input`; "AWS account <id> recognized" with a `text-primary` `CircleCheck`, or a
+  `text-destructive` line). Footer: the link "I already have an access key" (the key form) left,
+  primary "Connect" right. Adding is non-modal (`modal={false}`, its own `z-50` scrim, outside
+  clicks ignored), so the dock and the spotlight stay usable and in the accessibility tree; editing
+  stays a modal dialog.
+- Targets: an element the guide points at carries `data-guide="<name>"`, named by a point's `target`
+  in `guideSteps.js` and found with `document.querySelector`: `aws-open-cloudshell`,
+  `aws-copy-command`, `aws-paste-line`, `aws-connect`, `wizard-name`, `wizard-create-backend`,
+  `wizard-repo-url`, `wizard-public-key`, `wizard-deploy-keys-link`, `wizard-next`, `push-button`,
+  `edit-button`. Put it on the visible control (the `<a>` inside `Button asChild`, the
+  `InputGroup`), keep one element per name on screen, and never rename or move one without
+  `guideSteps.js` and its tests.
+
 ### 6.5 Settings, save models, destructive actions
 
 - Account: Profile rows First name, Last name, Email. Preferences: Default cloud provider and
@@ -701,7 +792,8 @@ Skeletons: `ListPageSkeleton`, `DetailPageSkeleton`, `SettingsPageSkeleton tab` 
 - Cloud credentials: "AWS credentials" with primary "Add credentials" (in the empty state when there
   are none); rows with the AWS mark, name, "Default" tag, account ID with copy, "Checked 2 days ago"
   or "Not checked yet", secondary sm "Test" and a menu (Edit, Delete); then "Azure and Google Cloud
-  credentials are on the roadmap.". `CloudCredentialModal` adds and edits, each save on its own.
+  credentials are on the roadmap.". `CloudCredentialModal` adds (the AWS quick connect first,
+  6.4a) and edits, each save on its own.
 - Destructive: a destructive menu item (last, after a separator) or the Danger zone row opens
   `ConfirmDeleteModal`: `Delete "demo-prod"?`, one sentence of consequences, focus on Cancel, a
   destructive "Delete". Environments need the typed name (D-12); a credential shows where it is used

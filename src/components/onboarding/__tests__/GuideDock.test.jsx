@@ -11,6 +11,7 @@ import { http, HttpResponse } from "msw";
 import { server } from "../../../mocks/server";
 import { ThemeProvider } from "../../../contexts/ThemeContext";
 import { ToastProvider } from "../../../contexts/ToastContext";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import {
   OnboardingProvider,
   useOnboarding,
@@ -56,25 +57,31 @@ function renderDock({
   available = true,
   page = null,
 } = {}) {
+  // The app shell gives every page a TooltipProvider; here the test does.
   return render(
     <ThemeProvider>
       <ToastProvider>
-        <MemoryRouter initialEntries={[path]}>
-          <OnboardingProvider environments={environments} available={available}>
-            <Routes>
-              <Route
-                path="*"
-                element={
-                  <>
-                    {page}
-                    <LocationProbe />
-                  </>
-                }
-              />
-            </Routes>
-            <GuideDock />
-          </OnboardingProvider>
-        </MemoryRouter>
+        <TooltipProvider>
+          <MemoryRouter initialEntries={[path]}>
+            <OnboardingProvider
+              environments={environments}
+              available={available}
+            >
+              <Routes>
+                <Route
+                  path="*"
+                  element={
+                    <>
+                      {page}
+                      <LocationProbe />
+                    </>
+                  }
+                />
+              </Routes>
+              <GuideDock />
+            </OnboardingProvider>
+          </MemoryRouter>
+        </TooltipProvider>
       </ToastProvider>
     </ThemeProvider>,
   );
@@ -181,7 +188,7 @@ describe("GuideDock", () => {
       within(await findDock()).getByRole("button", { name: "Connect AWS" }),
     );
     fireEvent.change(
-      await screen.findByPlaceholderText("openprime:123456789012:AKIA…"),
+      await screen.findByPlaceholderText(/^openprime:123456789012:AKIA/),
       {
         target: {
           value:

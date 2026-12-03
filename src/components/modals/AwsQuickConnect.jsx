@@ -1,11 +1,32 @@
 import { useEffect, useState } from "react";
-import { CheckCircle, Copy, ExternalLink } from "lucide-react";
+import { Check, CircleCheck, Copy, ExternalLink } from "lucide-react";
 import {
   AWS_CLOUDSHELL_URL,
   AWS_CONNECT_COMMAND,
   parseConnectLine,
 } from "../../utils/awsQuickConnect";
 import { useOnboarding } from "../../contexts/OnboardingContext";
+import { Button } from "@/components/ui/button";
+import { DialogFooter } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+// One step: its number on a marker like the wizard stepper's, then its
+// content. The marker is decorative; each title keeps its "1. " for screen
+// readers, so the accessible names stay the same.
+const Step = ({ number, children }) => (
+  <li className="flex min-w-0 gap-3">
+    <span
+      aria-hidden
+      className="flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium text-muted-foreground tabular-nums ring-1 ring-border"
+    >
+      {number}
+    </span>
+    <div className="flex min-w-0 flex-1 flex-col items-start gap-2 pt-0.5">
+      {children}
+    </div>
+  </li>
+);
 
 // Three steps a person without IAM knowledge can follow: open the AWS terminal,
 // paste one command, paste back the one line it prints (OP-284, v1).
@@ -48,106 +69,102 @@ const AwsQuickConnect = ({ onSave, onUseKeys }) => {
   };
 
   return (
-    <form onSubmit={connect} className="p-6 space-y-5">
-      <ol className="space-y-5">
-        <li>
-          <h3 className="text-sm font-bold text-primary">
-            1. Open the AWS terminal
-          </h3>
-          <p className="text-sm text-secondary mt-1">
-            Sign in to your AWS account. A terminal called CloudShell opens.
-          </p>
-          <a
-            href={AWS_CLOUDSHELL_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => setOpened(true)}
-            data-guide="aws-open-cloudshell"
-            className="btn-op-secondary mt-2"
-          >
-            Open AWS CloudShell
-            <ExternalLink className="w-4 h-4" aria-hidden="true" />
-          </a>
-        </li>
+    // min-w-0 down the grid: the command's long lines scroll inside its box
+    // instead of widening the dialog.
+    <form onSubmit={connect} className="grid min-w-0 gap-4">
+      <ol className="grid min-w-0 gap-4">
+        <Step number={1}>
+          <div className="flex flex-col gap-1">
+            <h3 className="text-sm font-medium">
+              <span className="sr-only">1. </span>Open the AWS terminal
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              Sign in to your AWS account. A terminal called CloudShell opens.
+            </p>
+          </div>
+          <Button asChild variant="secondary">
+            <a
+              href={AWS_CLOUDSHELL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setOpened(true)}
+              data-guide="aws-open-cloudshell"
+            >
+              Open AWS CloudShell
+              <ExternalLink aria-hidden />
+            </a>
+          </Button>
+        </Step>
 
-        <li>
-          <h3 className="text-sm font-bold text-primary">
-            2. Copy this command, paste it into the terminal and press Enter
+        <Step number={2}>
+          <h3 className="text-sm font-medium">
+            <span className="sr-only">2. </span>Copy this command, paste it into
+            the terminal and press Enter
           </h3>
-          <pre className="mt-2 max-h-28 overflow-auto rounded-lg border border-border bg-background p-3 text-[11px] leading-relaxed text-secondary">
+          <pre className="max-h-28 w-full overflow-auto rounded-lg border bg-muted/40 p-3 font-mono text-xs leading-5">
             {AWS_CONNECT_COMMAND}
           </pre>
-          <button
+          <Button
             type="button"
+            variant="secondary"
             onClick={copyCommand}
             data-guide="aws-copy-command"
-            className="btn-op-primary mt-2"
           >
-            {copied ? (
-              <CheckCircle className="w-4 h-4" aria-hidden="true" />
-            ) : (
-              <Copy className="w-4 h-4" aria-hidden="true" />
-            )}
+            {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
             {copied ? "Copied" : "Copy command"}
-          </button>
-        </li>
+          </Button>
+        </Step>
 
-        <li>
-          <label
-            htmlFor="aws-connect-line"
-            className="block text-sm font-bold text-primary"
-          >
-            3. Paste the line it prints, starting with openprime:
-          </label>
-          <input
+        <Step number={3}>
+          <Label htmlFor="aws-connect-line" className="block leading-snug">
+            <span className="sr-only">3. </span>Paste the line it prints,
+            starting with openprime:
+          </Label>
+          <Input
             id="aws-connect-line"
             data-guide="aws-paste-line"
             type="password"
             autoComplete="off"
             value={pasted}
             onChange={(e) => setPasted(e.target.value)}
-            placeholder="openprime:123456789012:AKIA…"
-            className="w-full mt-2 px-4 py-2 rounded-lg border bg-background border-border text-primary"
+            placeholder="openprime:123456789012:AKIA..."
+            className="font-mono"
           />
           {parsed ? (
-            <p className="flex items-center gap-1.5 text-sm text-success mt-1.5">
-              <CheckCircle className="w-4 h-4" aria-hidden="true" />
+            <p className="flex items-center gap-1.5 text-sm">
+              <CircleCheck className="size-4 text-primary" aria-hidden />
               AWS account {parsed.accountId} recognized
             </p>
           ) : (
             pasted.trim() && (
-              <p className="text-sm text-danger mt-1.5">
+              <p className="text-sm text-destructive">
                 That is not the line the command prints. Copy the whole line
                 that starts with openprime:
               </p>
             )
           )}
-        </li>
+        </Step>
       </ol>
 
-      <p className="text-xs text-tertiary">
+      <p className="text-xs text-muted-foreground">
         The command creates a user called openprime with full access to this AWS
         account, so OpenPrime and your pipeline can build infrastructure in it.
         Use an AWS account meant for this.
       </p>
 
-      <div className="flex items-center justify-between gap-3">
-        <button
+      <DialogFooter className="sm:items-center sm:justify-between">
+        <Button
           type="button"
+          variant="link"
           onClick={onUseKeys}
-          className="text-sm font-semibold text-accent hover:underline"
+          className="px-0"
         >
           I already have an access key
-        </button>
-        <button
-          type="submit"
-          disabled={!parsed}
-          data-guide="aws-connect"
-          className="btn-op-primary"
-        >
+        </Button>
+        <Button type="submit" disabled={!parsed} data-guide="aws-connect">
           Connect
-        </button>
-      </div>
+        </Button>
+      </DialogFooter>
     </form>
   );
 };

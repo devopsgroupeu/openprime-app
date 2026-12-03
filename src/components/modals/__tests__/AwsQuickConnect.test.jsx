@@ -52,6 +52,38 @@ describe("AwsQuickConnect", () => {
     expect(onUseKeys).toHaveBeenCalled();
   });
 
+  // The setup guide's spotlight points at these four controls.
+  it("marks the controls the setup guide points at and confirms the copy", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    render(<AwsQuickConnect onSave={vi.fn()} onUseKeys={vi.fn()} />);
+
+    expect(
+      screen.getByRole("link", { name: /Open AWS CloudShell/ }),
+    ).toHaveAttribute("data-guide", "aws-open-cloudshell");
+    expect(screen.getByLabelText(/Paste the line it prints/)).toHaveAttribute(
+      "data-guide",
+      "aws-paste-line",
+    );
+    expect(screen.getByRole("button", { name: "Connect" })).toHaveAttribute(
+      "data-guide",
+      "aws-connect",
+    );
+    const copy = screen.getByRole("button", { name: "Copy command" });
+    expect(copy).toHaveAttribute("data-guide", "aws-copy-command");
+
+    fireEvent.click(copy);
+    expect(
+      await screen.findByRole("button", { name: "Copied" }),
+    ).toHaveAttribute("data-guide", "aws-copy-command");
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringContaining("aws iam create-access-key"),
+    );
+  });
+
   it("opens CloudShell in a new tab", () => {
     render(<AwsQuickConnect onSave={vi.fn()} onUseKeys={vi.fn()} />);
     const link = screen.getByRole("link", { name: /Open AWS CloudShell/ });
