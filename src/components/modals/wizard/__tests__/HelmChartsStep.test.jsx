@@ -52,17 +52,13 @@ const enabledNames = (charts) =>
 
 describe("HelmChartsStep — Ingress Stack quick template (OP-234)", () => {
   it("ships the AWS Load Balancer Controller with the stack on EKS", () => {
-    // REGRESSION: without the controller, ingress-nginx's Service of type
-    // LoadBalancer never gets an address, ArgoCD blocks on its health and never
-    // applies the Deployment. The 2026-09-02 walkthrough left a cluster whose
-    // ingress-nginx namespace held zero pods, permanently, with nothing on
-    // screen explaining it.
+    // REGRESSION: the ingresses use the ALB class, and nothing provisions a
+    // load balancer for them unless the AWS Load Balancer Controller runs.
     const charts = chartsAfterIngressStack("eks");
     expect(enabledNames(charts)).toEqual([
       "awsLoadBalancerController",
       "certManager",
       "externalDns",
-      "ingressNginx",
     ]);
   });
 
@@ -71,11 +67,7 @@ describe("HelmChartsStep — Ingress Stack quick template (OP-234)", () => {
     // for AKS/GKE too, so enabling it unconditionally would put a chart into the
     // config that the selector cannot render and generation would drop.
     const charts = chartsAfterIngressStack("gke");
-    expect(enabledNames(charts)).toEqual([
-      "certManager",
-      "externalDns",
-      "ingressNginx",
-    ]);
+    expect(enabledNames(charts)).toEqual(["certManager", "externalDns"]);
     expect(charts.awsLoadBalancerController).toBeUndefined();
   });
 
@@ -109,7 +101,7 @@ describe("HelmChartsStep categories", () => {
     expect(category("Networking")).toHaveAttribute("aria-expanded", "true");
     expect(category("Monitoring")).toHaveAttribute("aria-expanded", "false");
     expect(
-      screen.getByRole("switch", { name: "Install Ingress NGINX Controller" }),
+      screen.getByRole("switch", { name: "Install External DNS" }),
     ).toHaveAttribute("aria-checked", "true");
   });
 });
@@ -134,9 +126,9 @@ describe("HelmChartsStep templates", () => {
       name: "Monitoring stack",
     });
     expect(monitoring).toHaveAccessibleDescription(
-      "Metrics in Prometheus, logs in Loki through Promtail. 3 charts",
+      "Metrics in Prometheus, logs in Loki through Grafana Alloy. 3 charts",
     );
-    // Promtail's chart uses Loki's logo: one tile for both.
+    // The promtail chart (Grafana Alloy) uses Loki's logo: one tile for both.
     expect(logos(monitoring)).toEqual(["prometheus.svg", "loki.svg"]);
     expect(
       monitoring.querySelector('[data-slot="template-preview"]'),
@@ -144,10 +136,9 @@ describe("HelmChartsStep templates", () => {
 
     const ingress = screen.getByRole("button", { name: "Ingress stack" });
     expect(ingress).toHaveAccessibleDescription(
-      "NGINX ingress with TLS certificates and DNS records. 4 charts",
+      "AWS load balancers with TLS certificates and DNS records. 3 charts",
     );
     expect(logos(ingress)).toEqual([
-      "ingress-nginx.png",
       "cert-manager.svg",
       "external-dns.png",
       "aws-load-balancer-controller.svg",
@@ -157,7 +148,7 @@ describe("HelmChartsStep templates", () => {
   it("counts and shows only the charts the cluster has", () => {
     render(<Harness initial={envWith("gke")} />);
     const ingress = screen.getByRole("button", { name: "Ingress stack" });
-    expect(ingress).toHaveAccessibleDescription(/ 3 charts$/);
+    expect(ingress).toHaveAccessibleDescription(/ 2 charts$/);
     expect(logos(ingress)).not.toContain("aws-load-balancer-controller.svg");
   });
 
@@ -165,7 +156,7 @@ describe("HelmChartsStep templates", () => {
     render(<Harness initial={envWith("eks")} />);
     fireEvent.click(screen.getByRole("button", { name: /^Networking/ }));
     fireEvent.click(
-      screen.getByRole("switch", { name: "Install Ingress NGINX Controller" }),
+      screen.getByRole("switch", { name: "Install External DNS" }),
     );
     expect(
       screen.queryByRole("region", { name: "Start with a template" }),

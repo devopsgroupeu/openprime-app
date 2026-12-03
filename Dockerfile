@@ -1,12 +1,13 @@
 # Build stage
-FROM node:26.13.1-alpine AS build
+FROM node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS build
 
 WORKDIR /app
 
 # Copy package files
 COPY package*.json ./
 
-# Install dependencies
+# Install dependencies (npm ci verifies every package against the integrity
+# hashes in package-lock.json)
 RUN npm ci --legacy-peer-deps
 
 # Copy source code
@@ -16,27 +17,29 @@ COPY . .
 RUN npm run build
 
 # Production stage
-FROM nginx:1.31.8-alpine@sha256:fed7e14be83cbd2661a75cdc5b872d936cf155d46c327084d30b8df19ae88d72 AS production
+FROM nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae AS production
 
-# Install envsubst for runtime environment variable injection
-RUN apk add --no-cache gettext
+# Alpine security fixes the pinned base digest does not carry yet. Remove this
+# step once Dependabot bumps the nginx digest to a rebuild that includes them.
+#   libxml2: CVE-2026-86144, fixed in 2.13.9-r3; CVE-2026-11979 and
+#            CVE-2026-86138..86143, fixed in 2.13.9-r5
+#   libxslt: CVE-2026-9947, CVE-2026-87636, CVE-2026-125350, fixed in 1.1.43-r4
+#   libcrypto3/libssl3: CVE-2026-124709, fixed in 3.5.9-r2
+RUN apk upgrade --no-cache libxml2 libxslt libcrypto3 libssl3
 
-# Copy custom nginx config if needed (optional)
-# COPY nginx.conf /etc/nginx/nginx.conf
+# Non-root user with a fixed UID/GID 1000, matching runAsUser/fsGroup in the
+# chart (H97). The image's own "nginx" user (uid 101) is left in place but unused.
+# envsubst, used by 10-inject-env.sh, already ships in the base image
+# (gettext-envsubst), so gettext is no longer installed.
+RUN addgroup -S -g 1000 app \
+ && adduser -S -D -H -u 1000 -G app -s /sbin/nologin app \
+ && chown 1000:1000 /var/cache/nginx \
+ && touch /run/nginx.pid \
+ && chown 1000:1000 /run/nginx.pid
 
-# Copy built app from build stage
+# The built app, nginx config and entrypoint script stay root-owned, so the
+# nginx process (uid 1000) can read but not rewrite them.
 COPY --from=build /app/dist /usr/share/nginx/html
-
-# Set permissions for existing nginx user
-RUN chown -R nginx:nginx /usr/share/nginx/html && \
-    chown -R nginx:nginx /var/cache/nginx && \
-    chown -R nginx:nginx /var/log/nginx && \
-    chown -R nginx:nginx /etc/nginx/conf.d && \
-    touch /var/run/nginx.pid && \
-    chown -R nginx:nginx /var/run/nginx.pid
-
-# Expose port 8080 for non-root
-EXPOSE 8080
 
 # nginx config: non-root port 8080, SPA routing, env.js, and JSON access logs
 COPY nginx.conf /etc/nginx/conf.d/default.conf
@@ -44,11 +47,16 @@ COPY nginx.conf /etc/nginx/conf.d/default.conf
 # Runtime injection for the read-only filesystem: env.js and the CSP, both of
 # which depend on the deployment's Keycloak/API origins. Kept as a real file
 # rather than a chain of echoes so it can be reviewed and edited.
-COPY docker/10-inject-env.sh /docker-entrypoint.d/10-inject-env.sh
-RUN chmod +x /docker-entrypoint.d/10-inject-env.sh
+COPY --chmod=755 docker/10-inject-env.sh /docker-entrypoint.d/10-inject-env.sh
 
-# Switch to non-root user
-USER nginx
+# Port 8080: an unprivileged port, so no NET_BIND_SERVICE capability is needed
+EXPOSE 8080
+
+# Writable at runtime, and nothing else: /tmp, /var/cache/nginx and /run
+# (= /var/run). With a read-only root filesystem mount them as tmpfs/emptyDir;
+# the chart already does.
+# Numeric, so the kubelet can verify runAsNonRoot.
+USER 1000:1000
 
 # Start nginx
 CMD ["nginx", "-g", "daemon off;"]

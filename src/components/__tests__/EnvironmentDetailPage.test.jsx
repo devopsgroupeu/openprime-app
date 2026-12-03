@@ -1013,11 +1013,10 @@ describe("EnvironmentDetailPage identity", () => {
 
   it("shows the official logos of the charts and the git provider", async () => {
     renderDetailPage({ path: "/environments/env-001?tab=helm" });
-    // ingress-nginx shows the icon its own chart declares.
-    const nginx = await screen.findByText("Ingress NGINX Controller");
+    const certManager = await screen.findByText("Cert-Manager");
     expect(
-      nginx.closest("li").querySelector('[data-slot="logo-tile"] img'),
-    ).toHaveAttribute("src", "/assets/chart-logos/ingress-nginx.png");
+      certManager.closest("li").querySelector('[data-slot="logo-tile"] img'),
+    ).toHaveAttribute("src", "/assets/chart-logos/cert-manager.svg");
     const prometheus = screen.getByText("Prometheus Stack");
     expect(
       prometheus.closest("li").querySelector('[data-slot="logo-tile"] img'),
@@ -1035,14 +1034,14 @@ describe("EnvironmentDetailPage Helm custom values", () => {
   it("shows a chart's custom values read-only", async () => {
     renderDetailPage({ path: "/environments/env-001?tab=helm" });
     const row = await screen.findByRole("button", {
-      name: /Ingress NGINX Controller/,
+      name: /Cert-Manager/,
     });
     expect(within(row).getByText("Custom values")).toBeInTheDocument();
 
     fireEvent.click(row);
     expect(row.closest("li").querySelector("pre").textContent).toBe(
       environments.find((e) => e.id === "env-001").services.eks.helmCharts
-        .ingressNginx.values,
+        .certManager.values,
     );
   });
 });

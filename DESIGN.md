@@ -220,6 +220,7 @@ the page, below the card) with the white-wordmark logo, the logo tile stays whit
 | Shortcuts         | `src/lib/shortcuts.js`: Cmd/Ctrl+K palette, Cmd/Ctrl+B sidebar, Cmd/Ctrl+/ shortcuts dialog (`KeyboardShortcutsDialog.jsx`).                                                                                                                                                                                    |
 | Waits and crashes | While the catalog loads, the list and detail pages show their loading state, the wizard `WizardPageSkeleton`; other pages do not wait. `ErrorBoundary resetKey={pathname} fallback={PageCrash}` keeps the shell when a page crashes; a route change clears it. The root boundary in `App.jsx` is full screen.   |
 | Floating Aura     | `AuraChatButton hidden={wizard} greet={list}`: on every page but the wizard, where it stays mounted so its conversation survives; `greet` (`/environments` once the list shows its data, `useAuraGreeting`) shows the greeting once per page load (6.4).                                                        |
+| Setup guide       | `GuideDock` (`onboarding/`, state in `OnboardingContext` from `App.jsx`): bottom-left on every page, the wizard included, while Aura keeps the bottom-right; inside the shell for its tooltip provider. It renders nothing without an `OnboardingProvider`.                                                     |
 | Skip link, title  | `SkipLink` ("Skip to content" to `#main`); tab title "<page> - OpenPrime" via `PageHeader` or `useDocumentTitle`.                                                                                                                                                                                               |
 
 ### 4.2 Pages: width, header, list, detail, settings
@@ -239,8 +240,8 @@ one per page, and no page sets its own `max-w`.
   `actions` (at most one primary) then `menu` on the right, wrapping under the title below sm. List
   and settings pages show no tile; the detail page has its cover band above the header.
 - List (environments): `PageHeader` (primary "New environment" once there are environments) >
-  `ErrorState`, or the first-run `EmptyState` + `PrerequisitesChecklist`, or the stat strip
-  (`grid grid-cols-2 gap-2 sm:gap-4 @[59rem]:grid-cols-4` of compact `StatCard`s in an
+  `ErrorState`, or the first-run `EmptyState` (the setup guide covers prerequisites), or the stat
+  strip (`grid grid-cols-2 gap-2 sm:gap-4 @[59rem]:grid-cols-4` of compact `StatCard`s in an
   `@container`) > `ListToolbar` > a filtered `EmptyState` or the `ResourceCardGrid`. Loading keeps
   the header and shows `ListPageSkeleton` (5.9). There are no data tables.
 - Detail (`width="detail"`): `EnvironmentCover` (`h-20 rounded-xl sm:h-24`) > `PageHeader` (name,

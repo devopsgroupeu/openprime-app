@@ -6,10 +6,8 @@ import { Layers, Plus } from "lucide-react";
 import EnvironmentCard from "./EnvironmentCard";
 import EnvironmentStatStrip from "./EnvironmentStatStrip";
 import ProviderIcon from "./icons/ProviderIcon";
-import PrerequisitesChecklist from "./PrerequisitesChecklist";
 import { useAuraGreeting } from "./AuraChatButton";
 import ConfirmDeleteModal from "./modals/ConfirmDeleteModal";
-import authService from "../services/authService";
 import { useCatalog } from "../contexts/CatalogContext";
 import { useToast } from "../contexts/ToastContext";
 import {
@@ -101,8 +99,6 @@ const EnvironmentsPage = ({
   const status = params.get("status") ?? "all";
   const [sort, setSort] = useState(readSort);
   const [deleting, setDeleting] = useState(null);
-  // null until the check answers, so the first-run tips do not flash.
-  const [hasCredentials, setHasCredentials] = useState(null);
   const hasEnvironments = environments.length > 0;
 
   const setFilter = (key) => (value) =>
@@ -142,21 +138,12 @@ const EnvironmentsPage = ({
   }, [staleStatus]);
 
   // Opening the list reads the server again (jobs end after their page
-  // closed), except during the first load, which already does.
+  // closed, a push made on the detail page ticks the setup guide), except
+  // during the first load, which already does. Once per visit: onRefresh is
+  // a new function on every App render, so it is not a dependency.
   useEffect(() => {
     if (!loading) onRefresh?.();
   }, []);
-
-  useEffect(() => {
-    if (!loading && !hasEnvironments && !loadError) {
-      authService
-        .get("/cloud-credentials")
-        .then((res) => {
-          setHasCredentials((res.credentials || []).length > 0);
-        })
-        .catch(() => setHasCredentials(false));
-    }
-  }, [loading, hasEnvironments, loadError]);
 
   if (busy) return loadingList;
 
@@ -215,17 +202,14 @@ const EnvironmentsPage = ({
           onRetry={onRetry}
         />
       ) : !hasEnvironments ? (
-        <>
-          <EmptyState
-            icon={Layers}
-            title="No environments yet"
-            description="Create an environment to generate Terraform, Helm and Argo CD code for AWS."
-            action={<NewEnvironmentButton size="sm" />}
-          />
-          {hasCredentials !== null ? (
-            <PrerequisitesChecklist hasCredentials={hasCredentials} />
-          ) : null}
-        </>
+        // First run: the setup guide (GuideDock) walks through what to have
+        // at hand, so the empty state carries only the way forward.
+        <EmptyState
+          icon={Layers}
+          title="No environments yet"
+          description="Create an environment to generate Terraform, Helm and Argo CD code for AWS."
+          action={<NewEnvironmentButton size="sm" />}
+        />
       ) : (
         <>
           {providers.length > 1 ? (

@@ -1,6 +1,9 @@
 import { useId, useState } from "react";
-import { Download, Eye, EyeOff } from "lucide-react";
+import { Download, ExternalLink, Eye, EyeOff } from "lucide-react";
 import { strToU8, zipSync } from "fflate";
+import { useOnboarding } from "../../../../contexts/OnboardingContext";
+import { deployKeysLink } from "../../../../utils/repoAddress";
+import { Callout } from "@/components/shared/callout";
 import { CopyButton } from "@/components/shared/copy-button";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -44,6 +47,9 @@ function downloadKeys(pair) {
 // the tabs would render and silently do nothing.
 export default function SshKeyTabs({ sshKeys: keyState, gitRepository }) {
   const id = useId();
+  const setGuideWizard = useOnboarding()?.setWizard;
+  // The page on GitHub that takes the key, built from the repository address.
+  const deployKeys = deployKeysLink(gitRepository?.url);
   const [privateKeyVisible, setPrivateKeyVisible] = useState(false);
   const [downloadError, setDownloadError] = useState("");
   const configured = Boolean(gitRepository?.sshKeyConfigured);
@@ -65,6 +71,11 @@ export default function SshKeyTabs({ sshKeys: keyState, gitRepository }) {
   const toggleLabel = privateKeyVisible
     ? "Hide private key"
     : "Show private key";
+
+  // The setup guide (OP-283) ticks "Copy the key" once the public key is
+  // copied, and "Add it on GitHub" once its deploy keys page is opened.
+  const markGuide = (progress) =>
+    setGuideWizard?.((prev) => prev && { ...prev, ...progress });
 
   return (
     // Both panels stay mounted (hidden when inactive) so a half-typed key and
@@ -165,7 +176,13 @@ export default function SshKeyTabs({ sshKeys: keyState, gitRepository }) {
                   suffix: "generated-private",
                 },
               ].map(({ field, label, suffix }) => (
-                <div key={field} className="flex min-w-0 flex-col gap-1.5">
+                <div
+                  key={field}
+                  data-guide={
+                    field === "publicKey" ? "wizard-public-key" : undefined
+                  }
+                  className="flex min-w-0 flex-col gap-1.5"
+                >
                   <div className="flex h-6 items-center justify-between gap-2">
                     <Label
                       htmlFor={`${id}-${suffix}`}
@@ -201,6 +218,11 @@ export default function SshKeyTabs({ sshKeys: keyState, gitRepository }) {
                         text={keyState.pair[field]}
                         label={`Copy ${label.toLowerCase()} key`}
                         size="icon-xs"
+                        onCopied={
+                          field === "publicKey"
+                            ? () => markGuide({ keyCopied: true })
+                            : undefined
+                        }
                       />
                     </div>
                   </div>
@@ -226,8 +248,31 @@ export default function SshKeyTabs({ sshKeys: keyState, gitRepository }) {
                     : "This generated key is not selected."}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Add the public key to your repository&apos;s deploy keys with
-                  write access.
+                  Add the public key to your repository&apos;s deploy keys and
+                  tick{" "}
+                  <strong className="font-medium text-foreground">
+                    Allow write access
+                  </strong>
+                  ; without it the push is refused.
+                  {deployKeys ? (
+                    <>
+                      {" "}
+                      <a
+                        href={deployKeys.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-guide="wizard-deploy-keys-link"
+                        onClick={() => markGuide({ deployKeysOpened: true })}
+                        className="rounded-sm text-foreground underline underline-offset-2 outline-none hover:text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {deployKeys.label}
+                        <ExternalLink
+                          aria-hidden
+                          className="ml-1 inline size-3.5 align-text-bottom"
+                        />
+                      </a>
+                    </>
+                  ) : null}
                 </p>
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -245,6 +290,15 @@ export default function SshKeyTabs({ sshKeys: keyState, gitRepository }) {
                 </Button>
               </div>
             </div>
+            {/* Rotating: the new key only takes over on save, and the old one
+                stays valid on GitHub until it is removed there. */}
+            {configured && (
+              <Callout variant="warning">
+                This key replaces the current one{fingerprint} once you save the
+                environment. After saving, delete the old key on the same GitHub
+                page.
+              </Callout>
+            )}
           </>
         )}
         {downloadError && (

@@ -30,7 +30,8 @@ describe("logos", () => {
     }
   });
 
-  // Promtail's chart uses Loki's logo: a group of charts shows it once.
+  // The log collector (promtail key) shows Loki's logo: a group of charts
+  // shows it once.
   it("shows a logo two charts share once in a group", () => {
     expect(
       chartLogos(["prometheusStack", "loki", "promtail", "tempo"]).map(

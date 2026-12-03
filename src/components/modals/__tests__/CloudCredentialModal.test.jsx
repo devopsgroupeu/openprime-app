@@ -11,6 +11,10 @@ const baseProps = {
 describe("CloudCredentialModal", () => {
   it("rejects a non-12-digit account ID when creating a new credential", () => {
     render(<CloudCredentialModal {...baseProps} />);
+    // Adding opens the guided connect; the key form is one click away.
+    fireEvent.click(
+      screen.getByRole("button", { name: "I already have an access key" }),
+    );
 
     fireEvent.change(screen.getByPlaceholderText("e.g. Production account"), {
       target: { value: "New Credential" },
@@ -38,6 +42,10 @@ describe("CloudCredentialModal", () => {
   it("accepts a 12-digit account ID when creating a new credential", () => {
     const onSave = vi.fn();
     render(<CloudCredentialModal {...baseProps} onSave={onSave} />);
+    // Adding opens the guided connect; the key form is one click away.
+    fireEvent.click(
+      screen.getByRole("button", { name: "I already have an access key" }),
+    );
 
     fireEvent.change(screen.getByPlaceholderText("e.g. Production account"), {
       target: { value: "New Credential" },
@@ -117,6 +125,10 @@ describe("CloudCredentialModal", () => {
 
   it("says what to enter in place of the help line on an empty submit", () => {
     render(<CloudCredentialModal {...baseProps} />);
+    // Adding opens the guided connect; the key form is one click away.
+    fireEvent.click(
+      screen.getByRole("button", { name: "I already have an access key" }),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: /Add credentials/i }));
 
@@ -184,5 +196,54 @@ describe("CloudCredentialModal", () => {
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
     await act(async () => finish());
     expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
+  });
+
+  it("opens the guided connect when adding, with the key form one click away", () => {
+    render(<CloudCredentialModal {...baseProps} />);
+
+    expect(
+      screen.getByRole("heading", { name: "Connect your AWS account" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Open AWS CloudShell/ }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "I already have an access key" }),
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Add AWS credentials" }),
+    ).toBeInTheDocument();
+    // The button that was used is gone; focus goes on from the first field.
+    expect(screen.getByLabelText("Name")).toHaveFocus();
+  });
+
+  it("starts at the guided connect again when reopened", () => {
+    const { rerender } = render(<CloudCredentialModal {...baseProps} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "I already have an access key" }),
+    );
+
+    rerender(<CloudCredentialModal {...baseProps} isOpen={false} />);
+    rerender(<CloudCredentialModal {...baseProps} />);
+
+    expect(
+      screen.getByRole("heading", { name: "Connect your AWS account" }),
+    ).toBeInTheDocument();
+  });
+
+  // The setup guide's dock and spotlight work next to the dialog while adding.
+  it("keeps the page outside reachable while adding", () => {
+    render(
+      <>
+        <aside aria-label="Setup guide" />
+        <CloudCredentialModal {...baseProps} />
+      </>,
+    );
+
+    expect(
+      screen.getByRole("complementary", { name: "Setup guide" }),
+    ).toBeInTheDocument();
   });
 });

@@ -3,11 +3,16 @@ import { ThemeProvider } from "../../../contexts/ThemeContext";
 import { ToastProvider } from "../../../contexts/ToastContext";
 import { CopyButton } from "../copy-button";
 
-const renderButton = () =>
+const renderButton = (props = {}) =>
   render(
     <ThemeProvider>
       <ToastProvider>
-        <CopyButton text="env-001" label="Copy ID" visibleLabel="Copy" />
+        <CopyButton
+          text="env-001"
+          label="Copy ID"
+          visibleLabel="Copy"
+          {...props}
+        />
       </ToastProvider>
     </ThemeProvider>,
   );
@@ -55,6 +60,25 @@ describe("CopyButton", () => {
     expect(
       screen.queryByRole("button", { name: "Copied" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("reports a successful copy, and only a successful one", async () => {
+    const onCopied = vi.fn();
+    stubClipboard(vi.fn().mockRejectedValue(new Error("denied")));
+    const { unmount } = renderButton({ onCopied });
+
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Copy ID" })),
+    );
+    expect(onCopied).not.toHaveBeenCalled();
+    unmount();
+
+    stubClipboard(vi.fn().mockResolvedValue(undefined));
+    renderButton({ onCopied });
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Copy ID" })),
+    );
+    expect(onCopied).toHaveBeenCalledTimes(1);
   });
 
   it("leaves no timer behind when it unmounts while confirming", async () => {

@@ -16,17 +16,12 @@ which never runs SVG script.
 - `prometheus.svg` (kube-prometheus-stack): `projects/prometheus/icon/color/prometheus-icon-color.svg`
   in https://github.com/cncf/artwork. Terms: CNCF artwork guidelines in that repository and
   https://www.linuxfoundation.org/legal/trademark-usage
-- `loki.svg` (Loki and Promtail): `public/app/features/loki-helpers/loki_icon.svg` in
-  https://github.com/grafana/grafana. Promtail has no logo of its own; its Helm chart uses the
-  Loki logo as its icon, so Promtail shows this file too. Terms: https://grafana.com/trademark-policy/
+- `loki.svg` (Loki and the log collector): `public/app/features/loki-helpers/loki_icon.svg` in
+  https://github.com/grafana/grafana. The `promtail` key installed Promtail, which has no logo of
+  its own (its Helm chart uses the Loki logo as its icon); since OP-267 it installs Grafana Alloy,
+  which has no file here yet and shows this one too. Terms: https://grafana.com/trademark-policy/
 - `tempo.svg` (Tempo Distributed): `src/img/tempo_logo.svg` in
   https://github.com/grafana/grafana-tempo-datasource. Terms: https://grafana.com/trademark-policy/
-- `ingress-nginx.png` (Ingress NGINX Controller): the icon the chart itself declares, the
-  `icon:` field of `charts/ingress-nginx/Chart.yaml` in https://github.com/kubernetes/ingress-nginx
-  (main), downloaded unchanged from that URL:
-  https://upload.wikimedia.org/wikipedia/commons/thumb/c/c5/Nginx_logo.svg/500px-Nginx_logo.svg.png
-  (500 x 106 px, the NGINX logo). The project has no logo of its own; like Promtail with Loki, it
-  shows the logo its chart names. Terms: https://www.f5.com/company/policies/trademarks
 - `cert-manager.svg`: `projects/cert-manager/icon/color/cert-manager-icon-color.svg` in
   https://github.com/cncf/artwork. Terms: CNCF artwork guidelines in that repository and
   https://www.linuxfoundation.org/legal/trademark-usage
@@ -71,7 +66,7 @@ unchanged:
 
 ## No logo
 
-None today: every chart and both git providers have a file (Promtail and ingress-nginx through
-the logo their charts declare, see above). A chart added later without one declares `null` in
+None today: every chart and both git providers have a file (the log collector through Loki's,
+see above). A chart added later without one declares `null` in
 `CHART_LOGOS` and shows its lucide stand-in (`Package`) on the muted tile; a repository on another
 host shows `GitBranch`.

@@ -44,6 +44,7 @@ const WizardFooter = ({
               if (Date.now() >= createFrom.current) onSubmit();
             }}
             disabled={isLoading}
+            data-guide="wizard-next"
           >
             {isLoading ? <Spinner aria-hidden /> : null}
             {last

@@ -91,7 +91,12 @@ const EnvironmentHeader = ({
   });
 
   const pushButton = (
-    <Button variant="secondary" onClick={onPush} disabled={busy || !canPush}>
+    <Button
+      variant="secondary"
+      onClick={onPush}
+      disabled={busy || !canPush}
+      data-guide="push-button"
+    >
       {running === "push" ? <Spinner aria-hidden /> : <GitBranch aria-hidden />}
       {running === "push" ? "Pushing..." : "Push to git"}
     </Button>
@@ -214,6 +219,7 @@ const EnvironmentHeader = ({
               variant={generateFirst ? "secondary" : "default"}
               asChild
               className={generateFirst ? "max-lg:hidden" : undefined}
+              data-guide="edit-button"
             >
               <Link to={editHref}>
                 <Pencil aria-hidden />

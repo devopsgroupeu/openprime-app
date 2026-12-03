@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import authService from "../../services/authService";
 import { isMockMode } from "../../utils/mockMode";
 import { AuthProvider, useAuth } from "../../contexts/AuthContext";
+import { currentUser, environments } from "../fixtures";
 
 // Demonstrates the FE test harness: tests run with mock mode on, MSW serving
 // the backend API, and Keycloak bypassed — no real backend/DB/Keycloak needed.
@@ -68,8 +69,41 @@ describe("FE mock harness", () => {
     ).rejects.toMatchObject({ status: 404 });
   });
 
+  // As on the server: a blank deploy key on an update keeps the stored one.
+  it("keeps the deploy key an update leaves blank", async () => {
+    await authService.put("/environments/env-001", {
+      gitRepository: { enabled: true, url: "git@x:y.git", sshKey: "" },
+    });
+
+    expect(
+      (await authService.get("/environments/env-001")).git_repository,
+    ).toEqual({
+      enabled: true,
+      url: "git@x:y.git",
+      sshKeyConfigured: true,
+      sshKeyFingerprint: environments[0].git_repository.sshKeyFingerprint,
+    });
+  });
+
+  // The setup guide keeps its ticks in the preferences.
+  it("stores the preferences a save sends", async () => {
+    await authService.put("/users/me/preferences", {
+      onboarding: { deployed: true },
+    });
+
+    expect(await authService.get("/users/me/preferences")).toEqual({
+      preferences: {
+        ...currentUser.preferences,
+        onboarding: { deployed: true },
+      },
+    });
+  });
+
   it("starts every test from the fixtures", async () => {
     expect(await authService.get("/environments")).toHaveLength(3);
+    expect(await authService.get("/users/me/preferences")).toEqual({
+      preferences: currentUser.preferences,
+    });
   });
 
   it("serves the mocked current user", async () => {

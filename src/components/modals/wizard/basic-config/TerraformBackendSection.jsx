@@ -275,6 +275,7 @@ const TerraformBackendSection = ({
                         onCreateBackend();
                       }}
                       disabled={!newEnv.cloudCredentialId || creatingBackend}
+                      data-guide="wizard-create-backend"
                     >
                       {creatingBackend ? <Spinner aria-hidden /> : null}
                       Create backend

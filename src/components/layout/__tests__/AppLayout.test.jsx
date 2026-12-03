@@ -12,6 +12,7 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "../../../contexts/AuthContext";
 import { ThemeProvider } from "../../../contexts/ThemeContext";
+import { ToastProvider } from "../../../contexts/ToastContext";
 import { server } from "../../../mocks/server";
 import { useAuraGreeting } from "../../AuraChatButton";
 import AppLayout, { breadcrumbsFor } from "../AppLayout";
@@ -116,26 +117,32 @@ function SettingsTab() {
 
 describe("AppLayout", () => {
   function renderLayout(path = "/environments") {
+    // ToastProvider: the shell renders the setup guide, which toasts.
     render(
       <ThemeProvider>
-        <AuthProvider>
-          <TooltipProvider>
-            <MemoryRouter initialEntries={[path]}>
-              <Routes>
-                <Route element={<AppLayout environments={environments} />}>
-                  <Route path="/environments" element={<List />} />
-                  <Route path="/environments/create" element={<p>Wizard</p>} />
-                  <Route
-                    path="/environments/:id/edit"
-                    element={<p>Wizard</p>}
-                  />
-                  <Route path="/environments/:id" element={<Crash />} />
-                  <Route path="/settings/:tab" element={<SettingsTab />} />
-                </Route>
-              </Routes>
-            </MemoryRouter>
-          </TooltipProvider>
-        </AuthProvider>
+        <ToastProvider>
+          <AuthProvider>
+            <TooltipProvider>
+              <MemoryRouter initialEntries={[path]}>
+                <Routes>
+                  <Route element={<AppLayout environments={environments} />}>
+                    <Route path="/environments" element={<List />} />
+                    <Route
+                      path="/environments/create"
+                      element={<p>Wizard</p>}
+                    />
+                    <Route
+                      path="/environments/:id/edit"
+                      element={<p>Wizard</p>}
+                    />
+                    <Route path="/environments/:id" element={<Crash />} />
+                    <Route path="/settings/:tab" element={<SettingsTab />} />
+                  </Route>
+                </Routes>
+              </MemoryRouter>
+            </TooltipProvider>
+          </AuthProvider>
+        </ToastProvider>
       </ThemeProvider>,
     );
   }

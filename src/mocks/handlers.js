@@ -7,21 +7,104 @@ import catalog from "./catalog.json";
 const MOCK_ANSWER =
   '(mock answer) One NAT gateway per availability zone keeps private subnets online when a zone fails. A single shared gateway costs less, which is fine for development.\n\n```json\n{"natGateway": "ONE_PER_AZ"}\n```';
 
-// The environments as the backend's database would have them: the fixtures,
-// then what the session created, edited and deleted and what finished jobs
-// stored on them (jobService.persistOutcome and the lifecycle status). The
-// list reloads whenever it opens, so it must read them back. Kept until a
-// reload; tests reset it.
-let stored = environments;
+// Walkthrough mode: open the app with ?mock=empty to start with no environments
+// and no credentials and keep whatever you create (sessionStorage, so a reload
+// keeps it and ?mock=empty starts over). It exists to walk the onboarding guide
+// end to end. Without the flag the fixtures are served exactly as before.
+const WALKTHROUGH_KEY = "openprime-mock-walkthrough";
+const walkthrough = (() => {
+  if (typeof window === "undefined") return null;
+  try {
+    if (new URLSearchParams(window.location.search).get("mock") === "empty") {
+      const fresh = {
+        environments: [],
+        credentials: [],
+        preferences: {},
+        seq: 0,
+      };
+      sessionStorage.setItem(WALKTHROUGH_KEY, JSON.stringify(fresh));
+      // Start over once. Left in the address, any reload (the dev server
+      // reloads on every code change) would wipe what was created since.
+      const url = new URL(window.location.href);
+      url.searchParams.delete("mock");
+      window.history.replaceState(window.history.state, "", url);
+      return fresh;
+    }
+    const saved = sessionStorage.getItem(WALKTHROUGH_KEY);
+    return saved ? JSON.parse(saved) : null;
+  } catch {
+    return null;
+  }
+})();
+const saveWalkthrough = () => {
+  try {
+    sessionStorage.setItem(WALKTHROUGH_KEY, JSON.stringify(walkthrough));
+  } catch {
+    // Storage blocked: the walkthrough still works until the next reload.
+  }
+};
+const now = () => new Date().toISOString();
+
+// The environments as the backend's database would have them: the fixtures
+// (none in the walkthrough), then what the session created, edited and
+// deleted and what finished jobs stored on them (jobService.persistOutcome and
+// the lifecycle status). The list reloads whenever it opens, so it must read
+// them back. Kept until a reload (in the walkthrough, in sessionStorage);
+// tests reset it.
+const initialEnvironments = () =>
+  walkthrough ? walkthrough.environments : environments;
+let stored = initialEnvironments();
 let created = 0;
+// Stored and merged one level deep like the backend, so the setup guide's
+// ticks survive a reload. Outside the walkthrough a copy, so tests cannot
+// change the fixture for each other.
+let fixturePreferences = { ...currentUser.preferences };
 export const resetMockState = () => {
-  stored = environments;
+  stored = initialEnvironments();
   created = 0;
+  fixturePreferences = { ...currentUser.preferences };
+};
+const setStored = (next) => {
+  stored = next;
+  if (walkthrough) {
+    walkthrough.environments = next;
+    saveWalkthrough();
+  }
 };
 const findStored = (id) => stored.find((env) => env.id === id);
 const store = (env) => {
-  stored = stored.map((e) => (e.id === env.id ? env : e));
+  setStored(stored.map((e) => (e.id === env.id ? env : e)));
   return env;
+};
+const credList = () => (walkthrough ? walkthrough.credentials : credentials);
+const prefs = () =>
+  walkthrough ? (walkthrough.preferences ||= {}) : fixturePreferences;
+
+// A repository the way the API sends it back: never the deploy key, but
+// whether one is set and its fingerprint (backend utils/sshKey.js). A blank key
+// keeps the stored one, as on the server, or the one the request says is set.
+const mockFingerprint = (key) => {
+  let hash = 0;
+  for (const char of key) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return `SHA256:mock${hash.toString(36)}`;
+};
+const redactGit = (submitted, previous) => {
+  if (!submitted) return submitted;
+  const { sshKey, sshKeyConfigured, sshKeyFingerprint, ...rest } = submitted;
+  return sshKey?.trim()
+    ? {
+        ...rest,
+        sshKeyConfigured: true,
+        sshKeyFingerprint: mockFingerprint(sshKey),
+      }
+    : {
+        ...rest,
+        sshKeyConfigured: Boolean(
+          previous?.sshKeyConfigured || sshKeyConfigured,
+        ),
+        sshKeyFingerprint:
+          previous?.sshKeyFingerprint ?? sshKeyFingerprint ?? null,
+      };
 };
 
 // The wizard writes camelCase; the API answers snake_case and never sends the
@@ -33,14 +116,13 @@ const SNAKE = {
   cloudCredentialId: "cloud_credential_id",
   stateKey: "state_key",
 };
-const asStored = (body) =>
+const asStored = (body, previous) =>
   Object.fromEntries(
-    Object.entries(body).map(([key, value]) => {
-      if (key !== "gitRepository" || !value) return [SNAKE[key] ?? key, value];
-      const { sshKey, ...git } = value;
-      const keySet = Boolean(sshKey?.trim() || git.sshKeyConfigured);
-      return ["git_repository", { ...git, sshKeyConfigured: keySet }];
-    }),
+    Object.entries(body).map(([key, value]) =>
+      key === "gitRepository"
+        ? ["git_repository", redactGit(value, previous?.git_repository)]
+        : [SNAKE[key] ?? key, value],
+    ),
   );
 
 // Job ids carry their kind and environment: job-<kind>-<environment id>.
@@ -74,17 +156,19 @@ export const handlers = [
   // --- User ---
   http.get("*/users/me", () => HttpResponse.json(currentUser)),
   http.get("*/users/me/preferences", () =>
-    HttpResponse.json({ preferences: currentUser.preferences }),
+    HttpResponse.json({ preferences: prefs() }),
   ),
   http.put("*/users/me/profile", async ({ request }) =>
     HttpResponse.json({ ...currentUser, ...(await request.json()) }),
   ),
-  http.put("*/users/me/preferences", async ({ request }) =>
-    HttpResponse.json({
-      ...currentUser.preferences,
-      ...(await request.json()),
-    }),
-  ),
+  http.put("*/users/me/preferences", async ({ request }) => {
+    Object.assign(prefs(), await request.json());
+    if (walkthrough) saveWalkthrough();
+    return HttpResponse.json({
+      message: "Preferences updated successfully",
+      preferences: prefs(),
+    });
+  }),
 
   // --- Environments ---
   http.get("*/environments", () => HttpResponse.json(stored)),
@@ -95,16 +179,16 @@ export const handlers = [
       : new HttpResponse(null, { status: 404 });
   }),
   http.post("*/environments", async ({ request }) => {
-    created += 1;
-    const now = new Date().toISOString();
+    const at = now();
     const env = {
       ...asStored(await request.json()),
-      id: `env-new-${created}`,
+      // The walkthrough's counter outlives a reload, so its ids stay unique.
+      id: walkthrough ? `env-${++walkthrough.seq}` : `env-new-${++created}`,
       status: "pending",
-      created_at: now,
-      updated_at: now,
+      created_at: at,
+      updated_at: at,
     };
-    stored = [env, ...stored];
+    setStored([env, ...stored]);
     return HttpResponse.json(env, { status: 201 });
   }),
   http.put("*/environments/:id", async ({ request, params }) => {
@@ -113,26 +197,35 @@ export const handlers = [
     return HttpResponse.json(
       store({
         ...env,
-        ...asStored(await request.json()),
+        ...asStored(await request.json(), env),
         id: env.id,
-        updated_at: new Date().toISOString(),
+        updated_at: now(),
       }),
     );
   }),
   http.delete("*/environments/:id", ({ params }) => {
-    stored = stored.filter((env) => env.id !== params.id);
+    setStored(stored.filter((env) => env.id !== params.id));
     return HttpResponse.json({ success: true });
   }),
-  // Shaped like the backend's 201: the bucket name under `data`.
+  // Shaped like the backend's 201: the wizard reads data.bucketName, named
+  // <account id>-terraform-<environment> (backend environmentController).
   http.post("*/environments/terraform-backend/create", async ({ request }) => {
-    const { environmentName, region, cloudCredentialId } = await request.json();
-    const account = credentials.find(
-      (c) => c.id === cloudCredentialId,
-    )?.identifier;
+    const body = await request.json();
+    const cred = credList().find((c) => c.id === body.cloudCredentialId);
+    const account = /^\d{12}$/.test(cred?.identifier || "")
+      ? cred.identifier
+      : "123456789012";
+    const name = String(body.environmentName || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "-");
     return HttpResponse.json(
       {
         success: true,
-        data: { bucketName: `${account}-terraform-${environmentName}`, region },
+        message: "Terraform backend resources created successfully",
+        data: {
+          bucketName: `${account}-terraform-${name}`,
+          region: body.region,
+        },
       },
       { status: 201 },
     );
@@ -149,6 +242,8 @@ export const handlers = [
       { status: 202 },
     ),
   ),
+  // The poll below stores the push on the environment (last_push_status
+  // "succeeded"), which is what ticks the setup guide's push step.
   http.post("*/environments/:id/push", ({ params }) =>
     HttpResponse.json(
       { jobId: `job-push-${params.id}`, type: "push", status: "queued" },
@@ -160,14 +255,14 @@ export const handlers = [
     const isPush = kind === "push";
     const env = findStored(environmentId);
     if (env) {
-      const now = new Date().toISOString();
+      const at = now();
       store({
         ...env,
         status: "running",
-        [`last_${kind}_at`]: now,
+        [`last_${kind}_at`]: at,
         [`last_${kind}_status`]: "succeeded",
         [`last_${kind}_error`]: null,
-        updated_at: now,
+        updated_at: at,
       });
     }
     return HttpResponse.json({
@@ -195,11 +290,13 @@ export const handlers = [
   ),
 
   // --- Cloud credentials ---
-  http.get("*/cloud-credentials", () => HttpResponse.json({ credentials })),
+  http.get("*/cloud-credentials", () =>
+    HttpResponse.json({ credentials: credList() }),
+  ),
   // Same envelope as the backend: the edit dialog reads `credential`.
   http.get("*/cloud-credentials/:id", ({ params }) =>
     HttpResponse.json({
-      credential: credentials.find((c) => c.id === params.id) || credentials[0],
+      credential: credList().find((c) => c.id === params.id) || credList()[0],
     }),
   ),
   // Same shape as the backend: the environments that use this credential.
@@ -209,18 +306,39 @@ export const handlers = [
       .map(({ id, name }) => ({ id, name }));
     return HttpResponse.json({ count: users.length, environments: users });
   }),
-  http.post("*/cloud-credentials", async ({ request }) =>
-    HttpResponse.json(
-      { id: "cred-new", ...(await request.json()) },
-      { status: 201 },
-    ),
-  ),
+  http.post("*/cloud-credentials", async ({ request }) => {
+    const body = await request.json();
+    if (!walkthrough) {
+      return HttpResponse.json({ id: "cred-new", ...body }, { status: 201 });
+    }
+    // Keep only what the list shows: whatever was typed as a secret is not
+    // written to sessionStorage.
+    const cred = {
+      id: `cred-${++walkthrough.seq}`,
+      name: body.name,
+      provider: body.provider || "aws",
+      // The account ID for a guided connect (not a secret); kept so the
+      // wizard's bucket preview reads like the real one.
+      identifier: body.identifier || "AKIA****MOCK",
+      isDefault: Boolean(body.isDefault),
+      created_at: now(),
+    };
+    walkthrough.credentials.push(cred);
+    saveWalkthrough();
+    return HttpResponse.json(cred, { status: 201 });
+  }),
   http.put("*/cloud-credentials/:id", async ({ request, params }) =>
     HttpResponse.json({ id: params.id, ...(await request.json()) }),
   ),
-  http.delete("*/cloud-credentials/:id", () =>
-    HttpResponse.json({ success: true }),
-  ),
+  http.delete("*/cloud-credentials/:id", ({ params }) => {
+    if (walkthrough) {
+      walkthrough.credentials = walkthrough.credentials.filter(
+        (c) => c.id !== params.id,
+      );
+      saveWalkthrough();
+    }
+    return HttpResponse.json({ success: true });
+  }),
 
   // --- AI assistant ---
   // Streams like the backend: server-sent events with text chunks, then done.

@@ -12,9 +12,17 @@ import { useToast } from "@/contexts/ToastContext";
 /**
  * Copies `text`; for 1.5 s the icon turns into a check and the name into
  * "Copied" (in-view feedback, no toast). Icon-only with a tooltip, or a
- * secondary button with `visibleLabel`.
+ * secondary button with `visibleLabel`. `onCopied` runs after a successful
+ * copy only.
  */
-export function CopyButton({ text, label, visibleLabel, size, className }) {
+export function CopyButton({
+  text,
+  label,
+  visibleLabel,
+  size,
+  className,
+  onCopied,
+}) {
   const toast = useToast();
   const [copied, setCopied] = useState(false);
   const timer = useRef(null);
@@ -23,6 +31,7 @@ export function CopyButton({ text, label, visibleLabel, size, className }) {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
+      onCopied?.();
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setCopied(false), 1500);
     } catch {

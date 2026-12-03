@@ -287,6 +287,28 @@
   }
 }
 
+/* Setup guide highlight (GuideSpotlight): a ring in the primary color that
+   keeps pulsing outwards from the element to click. Transform and opacity
+   only; under reduced motion the pulse is gone and the static ring stays. */
+.guide-pulse::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  border: 2px solid var(--primary);
+  animation: guide-pulse 1.6s ease-out infinite;
+}
+@keyframes guide-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.15);
+    opacity: 0;
+  }
+}
+
 /* Reduced motion (WCAG 2.3.3): decorative animations and transitions become
    near-instant; spinners keep turning; motion.css turns entrances into a
    fade. */
@@ -311,6 +333,12 @@
    * would leave items invisible; drop the entrance entirely instead. */
   .motion-enter {
     animation: none;
+  }
+
+  /* The setup guide's pulse stops; its static ring stays. */
+  .guide-pulse::after {
+    animation: none;
+    opacity: 0;
   }
 }
 /* eslint-enable css/no-important */

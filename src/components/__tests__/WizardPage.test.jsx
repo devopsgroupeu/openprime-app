@@ -1696,11 +1696,9 @@ describe("WizardPage", () => {
       await stepHeading("Helm charts");
 
       fireEvent.click(
-        screen.getByRole("button", {
-          name: "Edit values for Ingress NGINX Controller",
-        }),
+        screen.getByRole("button", { name: "Edit values for Cert-Manager" }),
       );
-      expect(editor()).toHaveValue(stored.ingressNginx.values);
+      expect(editor()).toHaveValue(stored.certManager.values);
       await closeValues();
 
       fireEvent.click(
@@ -1729,7 +1727,7 @@ describe("WizardPage", () => {
         customValues: true,
         values: VALUES,
       });
-      expect(charts.ingressNginx).toEqual(stored.ingressNginx);
+      expect(charts.certManager).toEqual(stored.certManager);
     });
 
     // Aura needs which charts are on, not the saved YAML: neither the
@@ -1778,9 +1776,11 @@ describe("WizardPage", () => {
       ask(within(sheet).getByRole("textbox", { name: "Message Aura" }));
       await waitFor(() => expect(bodies).toHaveLength(2));
 
-      expect(bodies[0]).toContain("ingressNginx");
+      expect(bodies[0]).toContain("certManager");
+      // A line of the saved Cert-Manager values (src/mocks/fixtures.js).
+      const savedLine = stored.certManager.values.split("\n")[0];
       for (const body of bodies) {
-        expect(body).not.toContain("aws-load-balancer-type");
+        expect(body).not.toContain(savedLine);
         expect(body).not.toMatch(/\\?"values\\?"/);
       }
     });
@@ -1800,6 +1800,77 @@ describe("WizardPage", () => {
         ),
       ).toBe(JSON.stringify(kept));
     });
+  });
+
+  // Rotating the deploy key: the environment has one, so the key opens on
+  // "Generate in browser", which says so and offers a replacement. On "Paste
+  // existing key" the field is empty, which read as if the key had been lost
+  // (reported 2026-11-24).
+  it("offers a replacement deploy key when editing an environment that has one", async () => {
+    generateSshKeyPair.mockResolvedValue({
+      privateKey: "rotated-private-key",
+      publicKey: "ssh-ed25519 rotated-public-key",
+    });
+    renderWizardEdit(vi.fn());
+
+    // Edit mode opens on step 2; Back goes to Basics.
+    await stepHeading("Services");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+
+    expect(
+      await screen.findByRole("tab", { name: "Generate in browser" }),
+    ).toHaveAttribute("aria-selected", "true");
+    // The paste panel says it too, but it is hidden; this is the open one.
+    expect(
+      within(screen.getByRole("tabpanel")).getByText(
+        /A key is already configured \(SHA256:mockDemoInfraDeployKey\)/,
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Generate replacement key" }),
+    );
+
+    expect(
+      await screen.findByText(
+        /This key replaces the current one \(SHA256:mockDemoInfraDeployKey\)/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", {
+        name: /Open deploy keys for openprime\/demo-infra/,
+      }),
+    ).toHaveAttribute(
+      "href",
+      "https://github.com/openprime/demo-infra/settings/keys/new",
+    );
+  });
+
+  // A new environment starts with the default (or only) saved key; one being
+  // edited keeps its own choice, here none, although a key is saved.
+  it("does not choose a saved key for an environment being edited", async () => {
+    // An environment saved without a key (the fixture's demo-prod has one).
+    server.use(
+      http.get("*/environments/env-001", () =>
+        HttpResponse.json({
+          ...environments[0],
+          cloud_credential_id: null,
+          cloudCredential: null,
+        }),
+      ),
+    );
+    renderWizardEdit(vi.fn());
+
+    // Edit mode opens on step 2; Back goes to Basics.
+    await stepHeading("Services");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+
+    expect(
+      await screen.findByRole("option", {
+        name: "aws-sandbox - 123456789012 (default)",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByDisplayValue("No credentials")).toBeInTheDocument();
   });
 
   // The create payload is an explicit whitelist, so a new field renders,

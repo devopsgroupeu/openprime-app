@@ -5,9 +5,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
-import { server } from "../../mocks/server";
 import { ThemeProvider } from "../../contexts/ThemeContext";
 import { ToastProvider } from "../../contexts/ToastContext";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -515,12 +513,7 @@ describe("EnvironmentsPage", () => {
     expect(screen.getByRole("status", { name: "Query" })).toBeEmptyDOMElement();
   });
 
-  it("shows the first-run empty state with the setup tips", async () => {
-    server.use(
-      http.get("*/cloud-credentials", () =>
-        HttpResponse.json({ credentials: [] }),
-      ),
-    );
+  it("shows the first-run empty state", () => {
     renderPage({ environments: [] });
 
     expect(screen.getByText("No environments yet")).toBeInTheDocument();
@@ -533,32 +526,15 @@ describe("EnvironmentsPage", () => {
     const create = screen.getAllByRole("link", { name: "New environment" });
     expect(create).toHaveLength(1);
     expect(create[0]).toHaveAttribute("href", "/environments/create");
+    // The setup guide (GuideDock, in the shell) replaced the tips.
     expect(
-      await screen.findByRole("link", { name: "Add AWS credentials" }),
-    ).toHaveAttribute("href", "/settings/cloud-credentials");
-    // The wizard can create the state bucket; no tip says to bring one.
-    expect(
-      screen.getByText(
-        "The wizard can create the S3 bucket for Terraform state.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/S3 bucket name ready/)).not.toBeInTheDocument();
+      screen.queryByRole("link", { name: "Add AWS credentials" }),
+    ).not.toBeInTheDocument();
     // Nothing to search or count yet.
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
     expect(
       document.querySelector('[data-slot="stat-card"]'),
     ).not.toBeInTheDocument();
-  });
-
-  it("ticks off credentials once they exist, without a flash of the link", async () => {
-    renderPage({ environments: [] });
-    // Nothing about credentials until the check has answered.
-    expect(
-      screen.queryByRole("link", { name: "Add AWS credentials" }),
-    ).not.toBeInTheDocument();
-    expect(
-      await screen.findByText("AWS credentials are added."),
-    ).toBeInTheDocument();
   });
 
   it("keeps the status filter in the URL when the list fails to load", () => {

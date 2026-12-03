@@ -7,6 +7,7 @@ import { wizardRoute } from "../../config/nav";
 import { CatalogProvider } from "../../contexts/CatalogContext";
 import AuraChatButton, { AuraGreeting } from "../AuraChatButton";
 import ErrorBoundary, { PageCrash } from "../ErrorBoundary";
+import GuideDock from "../onboarding/GuideDock";
 import AppSidebar from "./AppSidebar";
 import AppTopBar, { TopBarSlot } from "./AppTopBar";
 import CommandPalette from "./CommandPalette";
@@ -35,11 +36,11 @@ export function breadcrumbsFor(pathname, environments) {
 /**
  * The app shell (port of openprime-ai AppShell): deep-green sidebar, top bar
  * with a hairline once the content scrolls, the Cmd+K palette, the
- * shortcuts dialog and the floating Aura. The viewport never scrolls; the area
- * under the top bar does. Every signed-in page renders here, the wizard too
- * (it fills the area and scrolls its own columns). The pages that read the
- * service catalog wait for it in their own loading state; when a page
- * crashes, the content area says so. The shell stays.
+ * shortcuts dialog, the floating Aura and the setup guide. The viewport never
+ * scrolls; the area under the top bar does. Every signed-in page renders here,
+ * the wizard too (it fills the area and scrolls its own columns). The pages
+ * that read the service catalog wait for it in their own loading state; when
+ * a page crashes, the content area says so. The shell stays.
  */
 const AppLayout = ({ environments }) => {
   const { pathname } = useLocation();
@@ -139,6 +140,10 @@ const AppLayout = ({ environments }) => {
         hidden={wizard}
         greet={listShown && Boolean(matchPath("/environments", pathname))}
       />
+      {/* The setup guide (OnboardingProvider in App) keeps the bottom-left
+          corner on every page, the wizard included; Aura keeps the
+          bottom-right. Inside the shell for its tooltip provider. */}
+      <GuideDock />
     </SidebarProvider>
   );
 };

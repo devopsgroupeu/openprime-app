@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useCatalog } from "../contexts/CatalogContext";
 import { useToast } from "../contexts/ToastContext";
+import { useOnboarding } from "../contexts/OnboardingContext";
 import authService from "../services/authService";
 import ConfirmDeleteModal from "./modals/ConfirmDeleteModal";
 import EnvironmentHeader, {
@@ -148,6 +149,8 @@ function EnvironmentDetail({ id, onDelete, onEnvironmentChange }) {
   // before the page opened is shown, not announced). Kind "download" fetches
   // the ZIP of a generated repository again (`downloadUrl`).
   const [job, setJob] = useState(null);
+  // The setup guide ticks its push step from the environment list.
+  const refreshGuide = useOnboarding()?.refresh;
   const mountedRef = useRef(true);
   // One job at a time. A ref, not state: a second trigger that lands before
   // the next render (the buttons not disabled yet) is ignored too.
@@ -302,6 +305,9 @@ function EnvironmentDetail({ id, onDelete, onEnvironmentChange }) {
       );
       const result = await pollJob(jobId, mountedRef);
       if (result === null) return;
+      // The setup guide ticks its push step from the environment list; it
+      // outlives this page, so it hears of the push even if the page closes.
+      if (kind === "push") refreshGuide?.();
       await refresh();
       if (!mountedRef.current) return;
       if (kind === "generate") {

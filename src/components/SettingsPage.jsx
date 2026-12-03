@@ -7,6 +7,7 @@ import {
   getProviderRegions,
 } from "../config/providersConfig";
 import { useToast } from "../contexts/ToastContext";
+import { useOnboarding } from "../contexts/OnboardingContext";
 import authService from "../services/authService";
 import CloudCredentialModal from "./modals/CloudCredentialModal";
 import ConfirmDeleteModal from "./modals/ConfirmDeleteModal";
@@ -58,6 +59,10 @@ const shownPreferences = (preferences) => {
 };
 
 const SettingsPage = () => {
+  // The setup guide's first step ticks from the saved AWS keys, and its last
+  // step fills in GitHub secrets from a key entered here.
+  const guide = useOnboarding();
+  const refreshGuide = guide?.refresh;
   const toast = useToast();
   const { tab: activeTab } = useParams();
   const location = useLocation();
@@ -257,6 +262,7 @@ const SettingsPage = () => {
     try {
       await authService.delete(`/cloud-credentials/${credentialToDelete.id}`);
       await loadCloudCredentials();
+      refreshGuide?.();
       setShowDeleteModal(false);
       toast.success(`Deleted ${credentialToDelete.name}.`);
       setCredentialToDelete(null);
@@ -280,6 +286,12 @@ const SettingsPage = () => {
         toast.success(`Added ${credentialData.name}.`);
       }
       await loadCloudCredentials();
+      refreshGuide?.();
+      // An edit with blank key fields keeps the stored key and sends none;
+      // that must not forget the one remembered from step 1.
+      if (credentialData.provider === "aws" && credentialData.credentials) {
+        guide?.rememberAwsKey(credentialData.credentials);
+      }
       setShowCredentialModal(false);
       setSelectedCredential(null);
     } catch (error) {

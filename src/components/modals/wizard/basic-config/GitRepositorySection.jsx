@@ -144,8 +144,9 @@ const GitRepositorySection = ({ newEnv, setNewEnv, sshKeys, urlError }) => {
               description="The SSH URL OpenPrime pushes to."
               control={
                 <FieldControl id={`${id}-url`} error={urlError}>
-                  {/* The provider's logo once the host is GitHub or GitLab. */}
-                  <InputGroup>
+                  {/* The provider's logo once the host is GitHub or GitLab.
+                      The setup guide rings the whole field. */}
+                  <InputGroup data-guide="wizard-repo-url">
                     <InputGroupAddon>
                       <LogoTile {...gitLogo(git?.url)} size="xs" />
                     </InputGroupAddon>

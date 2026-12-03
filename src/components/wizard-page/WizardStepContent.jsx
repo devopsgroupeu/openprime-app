@@ -19,6 +19,7 @@ const WizardStepContent = ({
   focusHeading,
   isEditMode,
   savedBucket,
+  onDefaultCredential,
   sshKeys,
 }) => {
   switch (currentId) {
@@ -29,6 +30,7 @@ const WizardStepContent = ({
           setNewEnv={setNewEnv}
           isEditMode={isEditMode}
           savedBucket={savedBucket}
+          onDefaultCredential={onDefaultCredential}
           validationErrors={showErrors ? basicErrors : []}
           sshKeys={sshKeys}
         />

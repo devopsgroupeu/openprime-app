@@ -55,6 +55,7 @@ import {
   clearDraft,
 } from "../utils/wizardDraft";
 import { useCatalog } from "../contexts/CatalogContext";
+import { useOnboarding } from "../contexts/OnboardingContext";
 import { useSshKeyGeneration } from "./wizard-page/useSshKeyGeneration.js";
 
 // The Aura column (2xl and up) remembers whether it was closed.
@@ -102,6 +103,11 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
   // Until the environment differs from it there is no draft to keep.
   const [blank, setBlank] = useState(() =>
     isEditMode || initial.restored ? null : comparable(initial.env),
+  );
+  // Create mode with a restored draft: the draft as it was restored
+  // (comparable). "Draft saved" shows once the environment differs from it.
+  const [restoredAs, setRestoredAs] = useState(() =>
+    initial.restored ? comparable(initial.env) : null,
   );
   // Captured during render, not in an effect: the draft-saving effect below is
   // declared first and therefore runs first, rewriting the stamp to the current
@@ -225,10 +231,20 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
     }
     if (
       saveDraft(userId, newEnv, { commit: catalogCommit }) &&
-      newEnv !== initial.env
+      (restoredAs === null
+        ? newEnv !== initial.env
+        : comparable(newEnv) !== restoredAs)
     )
       setSavedAt(Date.now());
-  }, [newEnv, untouched, isEditMode, userId, catalogCommit, initial.env]);
+  }, [
+    newEnv,
+    untouched,
+    isEditMode,
+    userId,
+    catalogCommit,
+    initial.env,
+    restoredAs,
+  ]);
 
   // Settings > Preferences: the default region pre-fills a new wizard (also
   // one started over), never a restored draft and never a region the user
@@ -249,13 +265,28 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
         setNewEnv((env) =>
           env.region === initial.env.region ? { ...env, region } : env,
         );
-        setBlank(comparable({ ...initial.env, region }));
+        // Merged into the untouched wizard: the default credential may have
+        // been added to it already (keepDefaultCredential).
+        setBlank((prev) => prev && comparable({ ...JSON.parse(prev), region }));
       })
       .catch(() => {});
     return () => {
       active = false;
     };
   }, [isEditMode, initial]);
+
+  // A new wizard, and a restored draft without a credential, start with the
+  // default (or only) saved AWS credential (BasicConfigStep, OP-283). Like the
+  // default region it is no change of the user's: it alone keeps no draft and
+  // says no "Draft saved".
+  const keepDefaultCredential = (cloudCredentialId) => {
+    const withDefault = (prev) => {
+      if (!prev || JSON.parse(prev).cloudCredentialId) return prev;
+      return comparable({ ...JSON.parse(prev), cloudCredentialId });
+    };
+    setBlank(withDefault);
+    setRestoredAs(withDefault);
+  };
 
   // A draft restored from localStorage was filled in against one version of the
   // service catalog. Once the wizard builds itself from the templates, that set
@@ -303,6 +334,105 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
     active: currentId === "basic",
     identity: `${userId || "anonymous"}:${id || "create"}:${resetCount}`,
   });
+
+  // Setup guide (OP-283). Opened while the guide is at "Describe your
+  // environment", the wizard fills in what a new user cannot be expected to
+  // know: the state storage section is switched on, the repository section too
+  // with the address given in the guide's step 2, and the deploy key generated
+  // in the browser, so the user clicks one button and copies one key. It also
+  // tells the guide how far the form is, so the guide can point at the next
+  // field.
+  const guide = useOnboarding();
+  // Any step before an environment exists: someone who skipped ahead to the
+  // wizard needs the same help.
+  const guided =
+    !isEditMode &&
+    Boolean(guide?.active) &&
+    ["aws", "repo", "environment"].includes(guide.current);
+  const setGuideWizard = guide?.setWizard;
+  const savedRepoUrl = guide?.repoUrl || "";
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (!guided || !newEnv || prefilled.current) return;
+    prefilled.current = true;
+    const git = newEnv.gitRepository;
+    if (!git?.enabled || (!git.url && savedRepoUrl)) {
+      setNewEnv((prev) => ({
+        ...prev,
+        gitRepository: {
+          ...prev.gitRepository,
+          enabled: true,
+          // The address pasted into the guide in step 2.
+          url: prev.gitRepository?.url || savedRepoUrl,
+          branch: prev.gitRepository?.branch || "main",
+          sshKey: prev.gitRepository?.sshKey || "",
+        },
+      }));
+    }
+    if (!git?.sshKey) sshKeys.setMode("automatic");
+    // The pipeline needs remote state; the user only has to click Create.
+    if (!newEnv.terraformBackend?.enabled) {
+      setNewEnv((prev) => ({
+        ...prev,
+        terraformBackend: {
+          ...prev.terraformBackend,
+          enabled: true,
+          bucketName: prev.terraformBackend?.bucketName || "",
+          lockingMechanism: prev.terraformBackend?.lockingMechanism || "s3",
+        },
+      }));
+    }
+    // Once per wizard visit (the ref; Start over does not repeat it), so
+    // sshKeys, a new object every render, is deliberately not a dependency.
+  }, [guided, newEnv]);
+
+  // Editing an environment that has a deploy key: open the key on "Generate
+  // in browser", which says a key is configured and offers a replacement.
+  // "Paste existing key" would show an empty field, which reads as if the key
+  // were gone.
+  const keyTabChosen = useRef(false);
+  useEffect(() => {
+    if (!isEditMode || !newEnv || keyTabChosen.current) return;
+    keyTabChosen.current = true;
+    if (newEnv.gitRepository?.sshKeyConfigured) sshKeys.setMode("automatic");
+    // Once, when the environment has loaded (the ref); sshKeys is a new object
+    // every render, so it is deliberately not a dependency.
+  }, [isEditMode, newEnv]);
+
+  const activeTitle = steps[currentStep - 1]?.title;
+  const repoUrl = newEnv?.gitRepository?.enabled
+    ? newEnv.gitRepository.url || ""
+    : "";
+  const keyEntered =
+    sshKeys.mode === "manual" && Boolean(newEnv?.gitRepository?.sshKey);
+  const backendReady = Boolean(
+    newEnv?.terraformBackend?.enabled &&
+    newEnv.terraformBackend.bucketName?.trim(),
+  );
+  useEffect(() => {
+    if (isEditMode || !setGuideWizard || !newEnv) return;
+    setGuideWizard((prev) => ({
+      ...prev,
+      part: currentStep,
+      partCount: totalSteps,
+      partTitle: activeTitle,
+      name: newEnv.name,
+      repoUrl,
+      keyEntered,
+      backendReady,
+    }));
+  }, [
+    isEditMode,
+    setGuideWizard,
+    currentStep,
+    totalSteps,
+    activeTitle,
+    newEnv?.name,
+    repoUrl,
+    keyEntered,
+    backendReady,
+  ]);
+  useEffect(() => () => setGuideWizard?.(null), [setGuideWizard]);
 
   const validationErrors = useMemo(() => {
     if (!newEnv) return [];
@@ -374,14 +504,20 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
           gitRepository: newEnv.gitRepository || null,
           cloudCredentialId: newEnv.cloudCredentialId || null,
         };
-        await onCreateEnvironment(config);
+        const created = await onCreateEnvironment(config);
         try {
           clearDraft(userId);
         } catch {
           /* ignore */
         }
         success(`Created ${newEnv.name}.`, { duration: 4000 });
-        navigate("/environments");
+        // In the setup guide the next step (push) happens on the environment
+        // itself, so go there instead of back to the list.
+        navigate(
+          guided && created?.id
+            ? `/environments/${created.id}`
+            : "/environments",
+        );
       }
     } catch (err) {
       error(
@@ -444,6 +580,7 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
     const env = preferredRegion ? { ...empty, region: preferredRegion } : empty;
     setNewEnv(env);
     setBlank(comparable(env));
+    setRestoredAs(null);
     setDraftRestored(false);
     setSavedAt(null);
     setCurrentStep(1);
@@ -584,6 +721,7 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
                 basicErrors={basicErrors}
                 isEditMode={isEditMode}
                 savedBucket={saved?.terraformBackend?.bucketName}
+                onDefaultCredential={keepDefaultCredential}
                 onEditStep={(stepId) => {
                   // Review's Edit and problem links. Basics is reachable in
                   // edit mode too (its domain is editable); with problems it

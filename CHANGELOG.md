@@ -2,6 +2,36 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.27.4](https://github.com/devopsgroupeu/openprime-app/compare/v1.27.3...v1.27.4) (2026-12-01)
+
+### 🏗️ Build System
+
+* **deps:** bump the docker group across 1 directory with 2 updates ([#122](https://github.com/devopsgroupeu/openprime-app/issues/122)) ([05db511](https://github.com/devopsgroupeu/openprime-app/commit/05db5116306e22e53a69860100ecc04bb2c86162))
+
+## [1.27.3](https://github.com/devopsgroupeu/openprime-app/compare/v1.27.2...v1.27.3) (2026-12-01)
+
+### 🐛 Bug Fixes
+
+* **wizard:** sync the Helm chart catalog with the updated templates (OP-267) ([#113](https://github.com/devopsgroupeu/openprime-app/issues/113)) ([3ad95f3](https://github.com/devopsgroupeu/openprime-app/commit/3ad95f3323667886b199681f1020d1d7a12b6243))
+
+## [1.27.2](https://github.com/devopsgroupeu/openprime-app/compare/v1.27.1...v1.27.2) (2026-12-01)
+
+### 🏗️ Build System
+
+* **image:** supply chain gates, UID 1000 and pinned base images (OP-191) ([#119](https://github.com/devopsgroupeu/openprime-app/issues/119)) ([e9d6236](https://github.com/devopsgroupeu/openprime-app/commit/e9d6236e7802567ffce91b9431f592d7fc9dde9e))
+
+## [1.27.1](https://github.com/devopsgroupeu/openprime-app/compare/v1.27.0...v1.27.1) (2026-12-01)
+
+### 🐛 Bug Fixes
+
+* **deps:** bump react-router to 7.18.7 (CVE-2026-139995, CVE-2026-139996) ([#121](https://github.com/devopsgroupeu/openprime-app/issues/121)) ([c60be4e](https://github.com/devopsgroupeu/openprime-app/commit/c60be4ee26e08731c8d578a200a47b4aedea603b))
+
+## [1.27.0](https://github.com/devopsgroupeu/openprime-app/compare/v1.26.14...v1.27.0) (2026-11-27)
+
+### 🚀 Features
+
+* **onboarding:** guided setup from sign-up to a running environment (OP-283, OP-284) ([#120](https://github.com/devopsgroupeu/openprime-app/issues/120)) ([a2ba859](https://github.com/devopsgroupeu/openprime-app/commit/a2ba859a8ade4100b9b971fafe88ee1481a0898e))
+
 ## [1.26.14](https://github.com/devopsgroupeu/openprime-app/compare/v1.26.13...v1.26.14) (2026-11-23)
 
 ### 🏗️ Build System

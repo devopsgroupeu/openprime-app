@@ -9,11 +9,10 @@ const file = (name) => `/assets/chart-logos/${name}`;
 export const CHART_LOGOS = {
   prometheusStack: file("prometheus.svg"),
   loki: file("loki.svg"),
-  // Promtail has no logo of its own: its chart uses Loki's.
+  // The log collector under this key (Grafana Alloy since OP-267, Promtail
+  // before) shows Loki's logo, as Promtail's chart did; Alloy has no file here.
   promtail: file("loki.svg"),
   tempo: file("tempo.svg"),
-  // The icon the ingress-nginx chart itself declares (the NGINX logo).
-  ingressNginx: file("ingress-nginx.png"),
   certManager: file("cert-manager.svg"),
   karpenter: file("karpenter.svg"),
   awsLoadBalancerController: file("aws-load-balancer-controller.svg"),

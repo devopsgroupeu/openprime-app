@@ -68,19 +68,19 @@ export const environments = [
         // (camelCase). The stale kebab-case keys this fixture used to carry
         // matched neither, so generation silently dropped them.
         helmCharts: {
-          ingressNginx: {
+          certManager: {
             enabled: true,
             version: "1.4.1",
-            namespace: "ingress-system",
+            namespace: "cert-manager",
             // Saved custom values (shown on the detail page and in the
             // wizard); generation does not apply them yet.
             customValues: true,
             values: [
-              "controller:",
-              "  replicaCount: 2",
-              "  service:",
-              "    annotations:",
-              "      service.beta.kubernetes.io/aws-load-balancer-type: nlb",
+              "replicaCount: 2",
+              "crds:",
+              "  enabled: true",
+              "prometheus:",
+              "  enabled: true",
             ].join("\n"),
           },
           prometheusStack: {
@@ -116,12 +116,14 @@ export const environments = [
       lockingMechanism: "DynamoDB",
       tableName: "op-demo-tf-locks",
     },
+    // As the API sends it: never the deploy key itself, only that one is set
+    // and its fingerprint (backend utils/sshKey.js redactGitRepository).
     git_repository: {
       enabled: true,
       url: "git@github.com:openprime/demo-infra.git",
       branch: "main",
       sshKeyConfigured: true,
-      sshKeyFingerprint: "SHA256:Xq4mD8rT2vLw9pZk1sYb6nHc3fJgE5aU7oRiWtQyM0c",
+      sshKeyFingerprint: "SHA256:mockDemoInfraDeployKey",
     },
     created_at: "2026-06-01T10:00:00Z",
     updated_at: "2026-06-20T12:00:00Z",
