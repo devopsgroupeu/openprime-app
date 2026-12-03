@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from "react";
+import { useLocation } from "react-router";
 import { ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { PageShell } from "@/components/shared/page-shell";
@@ -142,18 +143,33 @@ function StepRow({ step, done, current, open, onOpenChange }) {
  * The five steps in one card (Langdock's section): "Set up OpenPrime",
  * "N / 5", "N% done" with a small ring, then a row per step. The current
  * step is open on load; when the guide moves on (a step ticks here), the new
- * current step opens too. Other rows open and close on their own.
+ * current step opens too, and so does a step another page sent the user to
+ * (a click on a done step or on step 2 in the sidebar card: the navigation's
+ * `state.step`). Other rows open and close on their own.
  */
 function StepsCard({ guide }) {
   const id = useId();
+  const location = useLocation();
   const { current, doneCount } = guide;
   const percent = Math.round((doneCount / TOTAL) * 100);
-  const [open, setOpen] = useState(() => (current ? [current] : []));
+  const asked = STEP_ORDER.includes(location.state?.step)
+    ? location.state.step
+    : null;
+  const [open, setOpen] = useState(() =>
+    [...new Set([current, asked])].filter(Boolean),
+  );
   const [shown, setShown] = useState(current);
+  const [visit, setVisit] = useState(location.key);
+  let opened = open;
   if (current !== shown) {
     setShown(current);
-    if (current && !open.includes(current)) setOpen([...open, current]);
+    if (current && !opened.includes(current)) opened = [...opened, current];
   }
+  if (location.key !== visit) {
+    setVisit(location.key);
+    if (asked && !opened.includes(asked)) opened = [...opened, asked];
+  }
+  if (opened !== open) setOpen(opened);
 
   const toggle = (step) => (next) =>
     setOpen((list) =>
@@ -226,8 +242,8 @@ function StepsCardSkeleton() {
 
 /**
  * The setup guide as a page (`/get-started`, the sidebar card's "View all
- * steps"): the progress, then the five steps as expandable rows with the same
- * body as the step popovers (GuideStepBody). The dialogs the steps open live
+ * steps"): the progress, then the five steps as expandable rows, each with
+ * its body (GuideStepBody). The dialogs the steps open and the highlight live
  * once in the shell (GuideHost). When the guide is done, the steps stay
  * listed, all done. The guide waits for the environment list: while it
  * loads, a skeleton; when it failed, the list's error with Try again.

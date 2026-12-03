@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { useOnboarding } from "../../contexts/OnboardingContext";
 import { normalizeRepoAddress } from "../../utils/repoAddress";
 import { GITHUB_NEW_REPO_URL, STEPS, STEP_ORDER } from "./guideSteps";
-import { WIZARD_CREATE, useGuidePoints } from "./useGuidePoints";
+import { REPO_TARGET, WIZARD_CREATE, useGuidePoints } from "./useGuidePoints";
 
 // The inline link of the wizard (SshKeyTabs, BasicConfigStep).
 const INLINE_LINK =
@@ -18,7 +18,9 @@ const INLINE_LINK =
 // Step 2's done state. OpenPrime cannot see a repository created on GitHub, so
 // the step asks for the one thing the user needs next anyway: its address.
 // Pasting it is "done", and the wizard fills it in later. The ids are per
-// instance: the Get started page and a step's popover can both show the form.
+// instance, so the form can show twice without sharing a label or an error;
+// the highlight rings the field by its data-guide (one on screen: the Get
+// started page's).
 const RepoAddressForm = ({ onSave }) => {
   const id = `guide-repo-address-${useId()}`;
   const [value, setValue] = useState("");
@@ -63,6 +65,7 @@ const RepoAddressForm = ({ onSave }) => {
           placeholder="https://github.com/you/infra"
           aria-invalid={invalid}
           aria-describedby={invalid ? `${id}-error` : undefined}
+          data-guide={REPO_TARGET}
           className="font-mono"
         />
         {invalid && (
@@ -80,8 +83,9 @@ const RepoAddressForm = ({ onSave }) => {
 };
 
 /**
- * What to do for one step of the setup guide, shared by the step popover
- * (GuideStepPopover) and the Get started page. In main's order: the step's
+ * What to do for one step of the setup guide, on the Get started page (the
+ * sidebar card and the top bar explain a step and show the way to it, see
+ * GuideStepList). In main's order: the step's
  * description (in the wizard, which part the user is in), then for the
  * current step its points on this page with live ticks and "Show me where",
  * the deploy keys lines, the wizard's "go back" hint and the actions (one
@@ -90,7 +94,7 @@ const RepoAddressForm = ({ onSave }) => {
  *
  * `onAction` runs before anything that takes the user elsewhere (a dialog,
  * another page, "Show me where", the saved repository address), so the
- * container can close itself first.
+ * container can put the focus on its row first.
  *
  * The dialogs and the spotlight are mounted once in the shell (GuideHost) and
  * opened through the onboarding context.
@@ -247,17 +251,17 @@ export default function GuideStepBody({ step, onAction }) {
                     Open again
                   </a>
                 )}
-                {/* Next to the thing it shows. Showing closes the popover,
-                    so the ring and its callout are not covered. */}
+                {/* Next to the thing it shows: the same highlight as a click
+                    on the step's row, which gives the focus back here. */}
                 {item === point && (
                   <button
                     type="button"
                     disabled={!guide.targetFound}
                     aria-pressed={guide.showing}
-                    onClick={() => {
-                      const next = !guide.showing;
-                      if (next) onAction?.();
-                      guide.setShowing(next);
+                    onClick={(event) => {
+                      if (guide.showing) return guide.endShowing();
+                      onAction?.();
+                      guide.showWhere(event.currentTarget);
                     }}
                     className={cn(
                       INLINE_LINK,

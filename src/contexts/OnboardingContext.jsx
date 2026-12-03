@@ -20,11 +20,17 @@ import { repoUrlOf } from "../components/onboarding/guideSteps";
 // Pages that host a step report their progress here: the AWS connect dialog
 // (setAwsProgress) and the wizard (setWizard). Both are null while closed.
 //
-// The guide is drawn in several places at once (the sidebar card, a step's
-// popover, the top bar entry, the Get started page) around one GuideHost in
-// the shell, which mounts the spotlight and the dialogs once. What they share
-// lives here too: the step that just ticked (justDone), whether the deploy
-// guide is open and whether the spotlight found the current point's element.
+// The guide is drawn in several places at once (the sidebar card, the top
+// bar entry, the Get started page) around one GuideHost in the shell, which
+// mounts the spotlight and the dialogs once. What they share lives here too:
+// the step that just ticked (justDone), whether the deploy guide is open and
+// whether the spotlight found the current point's element.
+//
+// The highlight (Langdock's tour) is one code path for "Show me where" and a
+// click on a step row: showWhere(from, path) starts it, GuideHost pins it to
+// the step's current point once `path` (the page a row's click leads to) is
+// on screen (shownPoint, a point's label) and moves it on with Next,
+// endShowing(refocus) ends it and can give the focus back to `from`.
 
 const OnboardingContext = createContext(null);
 
@@ -44,6 +50,11 @@ export function OnboardingProvider({
   const [awsProgress, setAwsProgress] = useState(null);
   const [wizard, setWizard] = useState(null);
   const [showing, setShowing] = useState(false);
+  const [shownPoint, setShownPoint] = useState(null);
+  // The page the highlight waits for. The router moves in a transition, after
+  // the click's own update, so the page being left is still on screen at
+  // first and may have a point of the step too.
+  const [showOn, setShowOn] = useState(null);
   const [targetFound, setTargetFound] = useState(false);
   const [deployGuideOpen, setDeployGuideOpen] = useState(false);
   // The doneText of the step that just ticked, for a moment (GuideHost).
@@ -55,6 +66,9 @@ export function OnboardingProvider({
   // browser can have.
   const [connectedAwsKey, setConnectedAwsKey] = useState(null);
   const prefsRef = useRef({});
+  // Where the focus goes back to when the highlight ends: the step row or the
+  // "Show me where" link that started it.
+  const returnTo = useRef(null);
   // App passes a new function on every render; keep the latest without making
   // every callback below change with it.
   const refreshEnvironmentsRef = useRef(refreshEnvironments);
@@ -141,8 +155,29 @@ export function OnboardingProvider({
     environments[0] ||
     null;
 
+  const showWhere = useCallback((from = null, path = null) => {
+    returnTo.current = from;
+    setShownPoint(null);
+    setShowOn(path);
+    setShowing(true);
+  }, []);
+
+  // `refocus` for Escape, Close and Got it; a click elsewhere keeps the focus
+  // where the user put it, and so does the page or the step changing. A row
+  // that went away (the mobile sheet closed) leaves it to the main landmark.
+  const endShowing = useCallback((refocus = false) => {
+    const from = returnTo.current;
+    returnTo.current = null;
+    setShowing(false);
+    setShownPoint(null);
+    setShowOn(null);
+    if (!refocus) return;
+    if (from?.isConnected) from.focus();
+    else document.getElementById("main")?.focus();
+  }, []);
+
   // "Show me where" was asked for one step; the next step starts quiet again.
-  useEffect(() => setShowing(false), [current]);
+  useEffect(() => endShowing(), [current, endShowing]);
 
   const value = useMemo(
     () => ({
@@ -181,7 +216,11 @@ export function OnboardingProvider({
       wizard,
       setWizard,
       showing,
-      setShowing,
+      showOn,
+      shownPoint,
+      setShownPoint,
+      showWhere,
+      endShowing,
       targetFound,
       setTargetFound,
       deployGuideOpen,
@@ -204,6 +243,10 @@ export function OnboardingProvider({
       awsProgress,
       wizard,
       showing,
+      showOn,
+      shownPoint,
+      showWhere,
+      endShowing,
       targetFound,
       deployGuideOpen,
       justDone,

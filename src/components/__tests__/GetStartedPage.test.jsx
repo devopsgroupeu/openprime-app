@@ -17,9 +17,9 @@ import GuideSidebarCard from "../onboarding/GuideSidebarCard";
 import GetStartedPage from "../GetStartedPage";
 
 // The setup guide as a page (/get-started): the progress, then the five steps
-// as expandable rows with the same body as the step popovers. Driven by the
-// real OnboardingProvider over MSW, with the shell's GuideHost for the
-// dialogs the steps open.
+// as expandable rows with each step's body. Driven by the real
+// OnboardingProvider over MSW, with the shell's GuideHost for the dialogs the
+// steps open and the highlight.
 
 const REPO = "git@github.com:acme/infra.git";
 const KEY = [{ id: "cred-1", provider: "aws" }];
@@ -55,11 +55,12 @@ function page({
   loadError = null,
   onRetry = () => {},
   sidebarCard = false,
+  entry = "/get-started",
 } = {}) {
   return (
     <ThemeProvider>
       <ToastProvider>
-        <MemoryRouter initialEntries={["/get-started"]}>
+        <MemoryRouter initialEntries={[entry]}>
           <OnboardingProvider environments={environments} available={available}>
             {/* The shell's SidebarProvider gives every page its tooltips. */}
             <SidebarProvider>
@@ -280,9 +281,10 @@ describe("GetStartedPage", () => {
     ).toBeInTheDocument();
   });
 
-  // The sidebar card's popover for the same step shows the same form while
-  // the page does: each label and error belongs to its own field.
-  it("keeps its address field apart from the one in the sidebar card's popover", async () => {
+  // The sidebar card's row for step 2 leads here and rings the page's
+  // address field, the only one on screen (the highlight finds it by its
+  // data-guide); its label and error stay its own.
+  it("keeps one address field, the one the sidebar card's row highlights", async () => {
     serve({ credentials: KEY });
     render(page({ sidebarCard: true }));
     const card = await findCard();
@@ -293,19 +295,68 @@ describe("GetStartedPage", () => {
         name: /Create an empty repository on GitHub/,
       }),
     );
-    const popover = await screen.findByRole("dialog", {
-      name: /Create an empty repository on GitHub/,
-    });
     const label = /Created it\? Paste the address from your browser/;
-    const field = within(popover).getByLabelText(label);
-    expect(within(card).getByLabelText(label)).not.toBe(field);
+    expect(screen.getAllByLabelText(label)).toHaveLength(1);
+    const field = within(card).getByLabelText(label);
+    const targets = document.querySelectorAll('[data-guide="repo-address"]');
+    expect(targets).toHaveLength(1);
+    expect(targets[0]).toBe(field);
+    expect(row(card, "Create an empty repository on GitHub")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
 
     fireEvent.change(field, { target: { value: "infra" } });
-    fireEvent.click(within(popover).getByRole("button", { name: "Continue" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Continue" }));
     expect(field).toHaveAttribute("aria-invalid", "true");
     expect(field).toHaveAccessibleDescription(
       /That is not a repository address/,
     );
+  });
+
+  it("opens the step another page sent the user to, next to the current one", async () => {
+    serve({ credentials: KEY });
+    render(
+      page({ entry: { pathname: "/get-started", state: { step: "aws" } } }),
+    );
+    const card = await findCard();
+
+    expect(row(card, "Connect your AWS account")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(card).toHaveTextContent("AWS account connected.");
+    expect(row(card, "Create an empty repository on GitHub")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(row(card, "Describe your environment")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  });
+
+  it("opens a done step when the sidebar card's row is clicked here", async () => {
+    serve({ credentials: KEY });
+    render(page({ sidebarCard: true }));
+    const card = await findCard();
+    const sidebar = await screen.findByRole("region", { name: "Get started" });
+    expect(row(card, "Connect your AWS account")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+
+    fireEvent.click(
+      within(sidebar).getByRole("button", { name: /Connect your AWS account/ }),
+    );
+
+    await waitFor(() =>
+      expect(row(card, "Connect your AWS account")).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      ),
+    );
+    expect(card).toHaveTextContent("AWS account connected.");
   });
 
   it("connects AWS through the shell's dialog and gives the focus back to the row", async () => {

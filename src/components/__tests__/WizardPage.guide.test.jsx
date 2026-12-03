@@ -199,13 +199,12 @@ describe("WizardPage in the setup guide", () => {
     expect(
       await screen.findByText("No saved credentials."),
     ).toBeInTheDocument();
-    // Connect AWS is in the step's popover, opened from its row in the card.
+    // The step's row in the card is its Connect AWS.
     fireEvent.click(
       within(await findCard()).getByRole("button", {
         name: /Connect your AWS account/,
       }),
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Connect AWS" }));
     fireEvent.change(
       await screen.findByPlaceholderText(/^openprime:123456789012:AKIA/),
       {

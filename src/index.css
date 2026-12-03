@@ -287,25 +287,22 @@
   }
 }
 
-/* Setup guide highlight (GuideSpotlight): a ring in the primary color that
-   keeps pulsing outwards from the element to click. Transform and opacity
-   only; under reduced motion the pulse is gone and the static ring stays. */
+/* Setup guide highlight (GuideSpotlight): around the ring and its 4 px halo,
+   a wider glow in the primary color keeps fading in and out. Opacity only, so
+   it stays as wide on every side of a long field as of a small button; under
+   reduced motion the pulse is gone and the static ring stays. */
 .guide-pulse::after {
   content: "";
   position: absolute;
   inset: -2px;
   border-radius: inherit;
-  border: 2px solid var(--primary);
-  animation: guide-pulse 1.6s ease-out infinite;
+  box-shadow: 0 0 0 8px var(--primary);
+  opacity: 0;
+  animation: guide-pulse 1.6s ease-in-out infinite;
 }
 @keyframes guide-pulse {
-  from {
-    transform: scale(1);
-    opacity: 0.9;
-  }
-  to {
-    transform: scale(1.15);
-    opacity: 0;
+  50% {
+    opacity: 0.16;
   }
 }
 
