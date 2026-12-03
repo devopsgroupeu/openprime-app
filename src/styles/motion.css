@@ -38,12 +38,13 @@
   --motion-enter-delay: 150ms;
 }
 
-/* Menu, tooltip, select: fade + small translate. */
+/* Menu, tooltip, select, popover: fade + small translate. */
 :is(
   [data-slot="dropdown-menu-content"],
   [data-slot="dropdown-menu-sub-content"],
   [data-slot="tooltip-content"],
-  [data-slot="select-content"]
+  [data-slot="select-content"],
+  [data-slot="popover-content"]
 ) {
   --tw-enter-scale: 1;
   --tw-exit-scale: 1;
@@ -53,7 +54,8 @@
   [data-slot="dropdown-menu-content"],
   [data-slot="dropdown-menu-sub-content"],
   [data-slot="tooltip-content"],
-  [data-slot="select-content"]
+  [data-slot="select-content"],
+  [data-slot="popover-content"]
 )[data-state="open"] {
   animation-duration: var(--dur-fast);
 }
@@ -61,7 +63,8 @@
   [data-slot="dropdown-menu-content"],
   [data-slot="dropdown-menu-sub-content"],
   [data-slot="tooltip-content"],
-  [data-slot="select-content"]
+  [data-slot="select-content"],
+  [data-slot="popover-content"]
 )[data-state="closed"] {
   animation-duration: 90ms;
 }

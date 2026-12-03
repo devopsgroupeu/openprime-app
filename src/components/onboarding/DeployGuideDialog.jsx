@@ -141,9 +141,7 @@ const DeployGuideDialog = ({
         if (!open) onClose();
       }}
     >
-      {/* Standard layers: while this dialog is open the setup guide's dock
-          drops under the overlay (GuideDock), as main's scrim covered it.
-          Only Escape and the close buttons close it: a stray click outside
+      {/* Only Escape and the close buttons close it: a stray click outside
           would throw away the pasted line and the Argo CD key. */}
       <DialogContent
         size="lg"

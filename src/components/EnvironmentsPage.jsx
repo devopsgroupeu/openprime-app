@@ -202,8 +202,8 @@ const EnvironmentsPage = ({
           onRetry={onRetry}
         />
       ) : !hasEnvironments ? (
-        // First run: the setup guide (GuideDock) walks through what to have
-        // at hand, so the empty state carries only the way forward.
+        // First run: the setup guide (its sidebar card) walks through what to
+        // have at hand, so the empty state carries only the way forward.
         <EmptyState
           icon={Layers}
           title="No environments yet"

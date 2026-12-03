@@ -9,6 +9,9 @@ import { cn } from "@/lib/utils";
 //
 // The element can move (scrolling, a growing form) or appear later (a dialog
 // opening), so its position is read every frame while there is a target.
+// `quiet` leaves out the ring while not showing (the guide is collapsed), but
+// still reports whether the element is on screen, so "Show me where" works
+// from the top bar's popover too.
 
 const schedule = (fn) =>
   window.requestAnimationFrame
@@ -22,14 +25,18 @@ const unschedule = (id) =>
 const findTarget = (target) =>
   document.querySelector(`[data-guide="${target}"]`);
 
-// The expanded setup guide panel (GuideDock). It is drawn above the callout
-// (z-70 over z-66), so the callout keeps out from under it.
-const findDock = () => document.querySelector('[data-slot="guide-dock-panel"]');
-
 const CALLOUT_WIDTH = 320;
 const GAP = 14;
 
-const GuideSpotlight = ({ target, showing, title, text, onClose, onFound }) => {
+const GuideSpotlight = ({
+  target,
+  showing,
+  quiet = false,
+  title,
+  text,
+  onClose,
+  onFound,
+}) => {
   const [rect, setRect] = useState(null);
 
   useEffect(() => {
@@ -43,9 +50,8 @@ const GuideSpotlight = ({ target, showing, title, text, onClose, onFound }) => {
     const tick = () => {
       const box = findTarget(target)?.getBoundingClientRect();
       const visible = Boolean(box && box.width > 0 && box.height > 0);
-      const dock = findDock()?.getBoundingClientRect();
       const key = visible
-        ? `${box.left},${box.top},${box.width},${box.height},${dock?.left},${dock?.right},${dock?.top}`
+        ? `${box.left},${box.top},${box.width},${box.height}`
         : "";
       if (key !== last) {
         last = key;
@@ -56,9 +62,6 @@ const GuideSpotlight = ({ target, showing, title, text, onClose, onFound }) => {
                 top: box.top,
                 width: box.width,
                 height: box.height,
-                dock: dock
-                  ? { left: dock.left, right: dock.right, top: dock.top }
-                  : null,
               }
             : null,
         );
@@ -88,24 +91,15 @@ const GuideSpotlight = ({ target, showing, title, text, onClose, onFound }) => {
     return () => document.removeEventListener("keydown", onKey);
   }, [showing, onClose]);
 
-  if (!rect) return null;
+  if (!rect || (quiet && !showing)) return null;
 
   const pad = 6;
   const left = Math.min(
     Math.max(16, rect.left),
     window.innerWidth - CALLOUT_WIDTH - 16,
   );
-  // Below the element when there is room, else above. Where the callout
-  // shares columns with the dock (phones, a narrow page), the room below ends
-  // at the dock's top edge, unless there is no room above either.
-  const { dock } = rect;
-  const roomBelow = (floor) => rect.top + rect.height + GAP + 180 < floor;
-  const overDock =
-    dock && dock.left < left + CALLOUT_WIDTH && dock.right > left;
-  const below = overDock
-    ? roomBelow(dock.top) ||
-      (rect.top < GAP + 180 && roomBelow(window.innerHeight))
-    : roomBelow(window.innerHeight);
+  // Below the element when there is room, else above.
+  const below = rect.top + rect.height + GAP + 180 < window.innerHeight;
   const calloutStyle = below
     ? { left, top: rect.top + rect.height + pad + GAP }
     : { left, bottom: window.innerHeight - rect.top + pad + GAP };

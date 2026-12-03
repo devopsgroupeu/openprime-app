@@ -11,9 +11,11 @@ import { ThemeProvider } from "../../contexts/ThemeContext";
 import { ToastProvider } from "../../contexts/ToastContext";
 import { AuthProvider } from "../../contexts/AuthContext";
 import { OnboardingProvider } from "../../contexts/OnboardingContext";
+import { SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import WizardPage from "../WizardPage";
-import GuideDock from "../onboarding/GuideDock";
+import GuideHost from "../onboarding/GuideHost";
+import GuideSidebarCard from "../onboarding/GuideSidebarCard";
 import { generateSshKeyPair } from "../../utils/sshKeyPair";
 import { http, HttpResponse } from "msw";
 import { server } from "../../mocks/server";
@@ -23,7 +25,8 @@ vi.mock("../../utils/sshKeyPair", () => ({ generateSshKeyPair: vi.fn() }));
 // The wizard opened while the setup guide (OP-283) is running: the MSW
 // fixtures give the account a saved AWS key and no environments, so the guide
 // is before "Describe your environment" is done. The app shell gives every
-// page a TooltipProvider; here the test does.
+// page a TooltipProvider, puts the guide's card in its sidebar and mounts
+// GuideHost once; here the test does.
 
 function LocationProbe() {
   return <p data-testid="location">{useLocation().pathname}</p>;
@@ -53,7 +56,12 @@ function renderWizard({ onCreateEnvironment, guided, withDock = false }) {
               {guided ? (
                 <OnboardingProvider environments={[]}>
                   {wizard}
-                  {withDock && <GuideDock />}
+                  {withDock && (
+                    <SidebarProvider>
+                      <GuideSidebarCard />
+                      <GuideHost />
+                    </SidebarProvider>
+                  )}
                 </OnboardingProvider>
               ) : (
                 wizard
@@ -69,15 +77,10 @@ function renderWizard({ onCreateEnvironment, guided, withDock = false }) {
 // The saved AWS key (src/mocks/fixtures.js credentials), the default.
 const SAVED_KEY = "aws-sandbox - 123456789012 (default)";
 
-// The point of the current step the dock asks for (as in GuideDock.test).
-const currentPoint = (dock) =>
-  within(dock)
-    .getAllByRole("listitem")
-    .find(
-      (item) =>
-        item.getAttribute("aria-current") === "step" &&
-        !item.querySelector("ol"),
-    );
+// The guide's card in the sidebar, and its row of the current step, whose
+// second line is the point the guide asks for (as in SetupGuide.test).
+const findCard = () => screen.findByRole("region", { name: "Get started" });
+const currentPoint = (card) => card.querySelector('[aria-current="step"]');
 
 async function createEnvironment({ guided = false } = {}) {
   fireEvent.change(await screen.findByPlaceholderText("e.g. production"), {
@@ -196,6 +199,12 @@ describe("WizardPage in the setup guide", () => {
     expect(
       await screen.findByText("No saved credentials."),
     ).toBeInTheDocument();
+    // Connect AWS is in the step's popover, opened from its row in the card.
+    fireEvent.click(
+      within(await findCard()).getByRole("button", {
+        name: /Connect your AWS account/,
+      }),
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Connect AWS" }));
     fireEvent.change(
       await screen.findByPlaceholderText(/^openprime:123456789012:AKIA/),
@@ -243,11 +252,9 @@ describe("WizardPage in the setup guide", () => {
     fireEvent.click(screen.getByRole("button", { name: /Create backend/ }));
     await screen.findByText("Backend created.");
 
-    const dock = await screen.findByRole("complementary", {
-      name: "Setup guide",
-    });
+    const card = await findCard();
     await waitFor(() =>
-      expect(currentPoint(dock)).toHaveTextContent("Copy the key"),
+      expect(currentPoint(card)).toHaveTextContent("Copy the key"),
     );
 
     fireEvent.click(
@@ -255,7 +262,7 @@ describe("WizardPage in the setup guide", () => {
     );
 
     await waitFor(() =>
-      expect(currentPoint(dock)).toHaveTextContent("Add it on GitHub"),
+      expect(currentPoint(card)).toHaveTextContent("Add it on GitHub"),
     );
   });
 

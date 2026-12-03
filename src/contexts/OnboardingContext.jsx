@@ -19,6 +19,12 @@ import { repoUrlOf } from "../components/onboarding/guideSteps";
 //
 // Pages that host a step report their progress here: the AWS connect dialog
 // (setAwsProgress) and the wizard (setWizard). Both are null while closed.
+//
+// The guide is drawn in several places at once (the sidebar card, a step's
+// popover, the top bar entry, the Get started page) around one GuideHost in
+// the shell, which mounts the spotlight and the dialogs once. What they share
+// lives here too: the step that just ticked (justDone), whether the deploy
+// guide is open and whether the spotlight found the current point's element.
 
 const OnboardingContext = createContext(null);
 
@@ -38,6 +44,10 @@ export function OnboardingProvider({
   const [awsProgress, setAwsProgress] = useState(null);
   const [wizard, setWizard] = useState(null);
   const [showing, setShowing] = useState(false);
+  const [targetFound, setTargetFound] = useState(false);
+  const [deployGuideOpen, setDeployGuideOpen] = useState(false);
+  // The doneText of the step that just ticked, for a moment (GuideHost).
+  const [justDone, setJustDone] = useState(null);
   // The AWS key connected in step 1, so step 5 can fill in the GitHub secrets
   // without asking for it again. Only in this page's memory: never stored, gone
   // on reload, and dropped when the guide is done. The server never hands a
@@ -172,6 +182,13 @@ export function OnboardingProvider({
       setWizard,
       showing,
       setShowing,
+      targetFound,
+      setTargetFound,
+      deployGuideOpen,
+      openDeployGuide: () => setDeployGuideOpen(true),
+      closeDeployGuide: () => setDeployGuideOpen(false),
+      justDone,
+      setJustDone,
       refresh,
     }),
     [
@@ -187,6 +204,9 @@ export function OnboardingProvider({
       awsProgress,
       wizard,
       showing,
+      targetFound,
+      deployGuideOpen,
+      justDone,
       connectedAwsKey,
       refresh,
     ],

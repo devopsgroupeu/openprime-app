@@ -526,7 +526,7 @@ describe("EnvironmentsPage", () => {
     const create = screen.getAllByRole("link", { name: "New environment" });
     expect(create).toHaveLength(1);
     expect(create[0]).toHaveAttribute("href", "/environments/create");
-    // The setup guide (GuideDock, in the shell) replaced the tips.
+    // The setup guide (in the shell's sidebar) replaced the tips.
     expect(
       screen.queryByRole("link", { name: "Add AWS credentials" }),
     ).not.toBeInTheDocument();

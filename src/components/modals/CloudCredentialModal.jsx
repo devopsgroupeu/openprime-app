@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { Eye, EyeOff } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -171,171 +170,150 @@ const CloudCredentialModal = ({
 
   const keyPlaceholder = credential ? "Unchanged" : undefined;
   const quick = !credential && mode === "quick";
-  // Adding is not modal: the setup guide's dock and spotlight work next to
-  // this dialog (they point into the connect steps), so the page outside
-  // stays in the accessibility tree and neither a click nor focus outside
-  // closes it. The backdrop below blocks the page like the modal overlay; it
-  // is mounted with the component, so it always sits under the dialog.
-  // Editing keeps the modal dialog.
-  const modal = Boolean(credential);
 
   return (
-    <>
-      {modal
-        ? null
-        : createPortal(
-            <div
-              aria-hidden
-              hidden={!isOpen}
-              className="fixed inset-0 z-50 animate-in bg-black/15 fade-in-0 dark:bg-black/60"
-            />,
-            document.body,
-          )}
-      <Dialog
-        open={isOpen}
-        modal={modal}
-        onOpenChange={(open) => {
-          if (!open && !saving) onClose();
-        }}
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open && !saving) onClose();
+      }}
+    >
+      <DialogContent
+        size={quick ? "lg" : "md"}
+        // The three connect steps are taller than a small phone: scroll
+        // inside the dialog instead of cutting off Connect.
+        className={quick ? "max-h-[calc(100dvh-2rem)] overflow-y-auto" : ""}
       >
-        <DialogContent
-          size={quick ? "lg" : "md"}
-          // The three connect steps are taller than a small phone: scroll
-          // inside the dialog instead of cutting off Connect.
-          className={quick ? "max-h-[calc(100dvh-2rem)] overflow-y-auto" : ""}
-          onInteractOutside={modal ? undefined : (e) => e.preventDefault()}
-        >
-          <DialogHeader>
-            <DialogTitle>
-              {credential
-                ? `Edit ${credential.name}`
-                : quick
-                  ? "Connect your AWS account"
-                  : "Add AWS credentials"}
-            </DialogTitle>
-            <DialogDescription>
-              {quick
-                ? "OpenPrime needs access to your AWS account to build things in it."
-                : "OpenPrime uses these keys to create the Terraform state bucket in your account."}
-            </DialogDescription>
-          </DialogHeader>
+        <DialogHeader>
+          <DialogTitle>
+            {credential
+              ? `Edit ${credential.name}`
+              : quick
+                ? "Connect your AWS account"
+                : "Add AWS credentials"}
+          </DialogTitle>
+          <DialogDescription>
+            {quick
+              ? "OpenPrime needs access to your AWS account to build things in it."
+              : "OpenPrime uses these keys to create the Terraform state bucket in your account."}
+          </DialogDescription>
+        </DialogHeader>
 
-          {quick ? (
-            <AwsQuickConnect onSave={onSave} onUseKeys={showKeyForm} />
-          ) : (
-            <form onSubmit={handleSubmit} className="grid gap-4">
-              <FieldGroup className="gap-4">
-                {field("name", "Name", (props) => (
+        {quick ? (
+          <AwsQuickConnect onSave={onSave} onUseKeys={showKeyForm} />
+        ) : (
+          <form onSubmit={handleSubmit} className="grid gap-4">
+            <FieldGroup className="gap-4">
+              {field("name", "Name", (props) => (
+                <Input
+                  {...props}
+                  ref={nameRef}
+                  autoComplete="off"
+                  placeholder="e.g. Production account"
+                />
+              ))}
+              {field(
+                "identifier",
+                "AWS account ID",
+                (props) => (
                   <Input
                     {...props}
-                    ref={nameRef}
+                    inputMode="numeric"
                     autoComplete="off"
-                    placeholder="e.g. Production account"
-                  />
-                ))}
-                {field(
-                  "identifier",
-                  "AWS account ID",
-                  (props) => (
-                    <Input
-                      {...props}
-                      inputMode="numeric"
-                      autoComplete="off"
-                      className="font-mono"
-                      placeholder="123456789012"
-                    />
-                  ),
-                  "The 12-digit ID of your AWS account.",
-                )}
-                {field("accessKey", "Access key ID", (props) => (
-                  <Input
-                    {...props}
-                    autoComplete="off"
-                    spellCheck={false}
                     className="font-mono"
-                    placeholder={keyPlaceholder ?? "AKIAIOSFODNN7EXAMPLE"}
+                    placeholder="123456789012"
                   />
-                ))}
-                {field(
-                  "secretKey",
-                  "Secret access key",
-                  (props) => (
-                    <InputGroup>
-                      <InputGroupInput
-                        {...props}
-                        type={showSecretKey ? "text" : "password"}
-                        autoComplete="off"
-                        spellCheck={false}
-                        className="font-mono"
-                        placeholder={
-                          keyPlaceholder ??
-                          "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+                ),
+                "The 12-digit ID of your AWS account.",
+              )}
+              {field("accessKey", "Access key ID", (props) => (
+                <Input
+                  {...props}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="font-mono"
+                  placeholder={keyPlaceholder ?? "AKIAIOSFODNN7EXAMPLE"}
+                />
+              ))}
+              {field(
+                "secretKey",
+                "Secret access key",
+                (props) => (
+                  <InputGroup>
+                    <InputGroupInput
+                      {...props}
+                      type={showSecretKey ? "text" : "password"}
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="font-mono"
+                      placeholder={
+                        keyPlaceholder ??
+                        "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+                      }
+                    />
+                    <InputGroupAddon align="inline-end">
+                      <InputGroupButton
+                        size="icon-xs"
+                        aria-label={
+                          showSecretKey
+                            ? "Hide secret access key"
+                            : "Show secret access key"
                         }
-                      />
-                      <InputGroupAddon align="inline-end">
-                        <InputGroupButton
-                          size="icon-xs"
-                          aria-label={
-                            showSecretKey
-                              ? "Hide secret access key"
-                              : "Show secret access key"
-                          }
-                          aria-pressed={showSecretKey}
-                          onClick={() => setShowSecretKey((v) => !v)}
-                        >
-                          {showSecretKey ? (
-                            <EyeOff aria-hidden />
-                          ) : (
-                            <Eye aria-hidden />
-                          )}
-                        </InputGroupButton>
-                      </InputGroupAddon>
-                    </InputGroup>
-                  ),
-                  credential
-                    ? "Leave both keys blank to keep the stored ones."
-                    : undefined,
-                )}
-                <Field orientation="horizontal">
-                  <Checkbox
-                    id="credential-default"
-                    checked={formData.isDefault}
-                    onCheckedChange={(checked) =>
-                      handleChange("isDefault", checked === true)
-                    }
-                    aria-describedby="credential-default-help"
-                  />
-                  <FieldContent>
-                    <FieldLabel htmlFor="credential-default">
-                      Mark as default
-                    </FieldLabel>
-                    <FieldDescription id="credential-default-help">
-                      Shown as Default when you pick credentials for an
-                      environment.
-                    </FieldDescription>
-                  </FieldContent>
-                </Field>
-              </FieldGroup>
+                        aria-pressed={showSecretKey}
+                        onClick={() => setShowSecretKey((v) => !v)}
+                      >
+                        {showSecretKey ? (
+                          <EyeOff aria-hidden />
+                        ) : (
+                          <Eye aria-hidden />
+                        )}
+                      </InputGroupButton>
+                    </InputGroupAddon>
+                  </InputGroup>
+                ),
+                credential
+                  ? "Leave both keys blank to keep the stored ones."
+                  : undefined,
+              )}
+              <Field orientation="horizontal">
+                <Checkbox
+                  id="credential-default"
+                  checked={formData.isDefault}
+                  onCheckedChange={(checked) =>
+                    handleChange("isDefault", checked === true)
+                  }
+                  aria-describedby="credential-default-help"
+                />
+                <FieldContent>
+                  <FieldLabel htmlFor="credential-default">
+                    Mark as default
+                  </FieldLabel>
+                  <FieldDescription id="credential-default-help">
+                    Shown as Default when you pick credentials for an
+                    environment.
+                  </FieldDescription>
+                </FieldContent>
+              </Field>
+            </FieldGroup>
 
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={onClose}
-                  disabled={saving}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={saving}>
-                  {saving ? <Spinner aria-hidden /> : null}
-                  {credential ? "Save changes" : "Add credentials"}
-                </Button>
-              </DialogFooter>
-            </form>
-          )}
-        </DialogContent>
-      </Dialog>
-    </>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={onClose}
+                disabled={saving}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving ? <Spinner aria-hidden /> : null}
+                {credential ? "Save changes" : "Add credentials"}
+              </Button>
+            </DialogFooter>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 };
 

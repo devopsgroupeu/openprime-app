@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/breadcrumb";
 import { useSidebar } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
+import GuideTopBarButton from "../onboarding/GuideTopBarButton";
 import { IconAction } from "./IconAction";
 
 // The element at the right end of the top bar (AppLayout provides it).
@@ -29,10 +30,11 @@ export function TopBarActions({ children }) {
 
 /**
  * Top bar of the shell (port of openprime-ai TopBar): hairline once the
- * content scrolls, Show sidebar and New environment while the sidebar is
- * hidden, then `breadcrumbs = [{ label, to? }]` (the last one is the page;
- * the first one is dropped below sm, where the sidebar sheet has it) and, at
- * the right end, `actionsRef`: the slot of TopBarActions.
+ * content scrolls, Show sidebar, New environment and the setup guide's entry
+ * while the sidebar is hidden, then `breadcrumbs = [{ label, to? }]` (the
+ * last one is the page; the first one is dropped below sm, where the sidebar
+ * sheet has it) and, at the right end, `actionsRef`: the slot of
+ * TopBarActions.
  */
 export default function AppTopBar({
   breadcrumbs = [],
@@ -63,6 +65,8 @@ export default function AppTopBar({
             icon={Plus}
             to="/environments/create"
           />
+          {/* The guide's sidebar card is hidden with the sidebar. */}
+          <GuideTopBarButton />
         </>
       ) : null}
       {breadcrumbs.length > 0 ? (

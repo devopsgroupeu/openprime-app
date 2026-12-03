@@ -7,7 +7,7 @@ import { wizardRoute } from "../../config/nav";
 import { CatalogProvider } from "../../contexts/CatalogContext";
 import AuraChatButton, { AuraGreeting } from "../AuraChatButton";
 import ErrorBoundary, { PageCrash } from "../ErrorBoundary";
-import GuideDock from "../onboarding/GuideDock";
+import GuideHost from "../onboarding/GuideHost";
 import AppSidebar from "./AppSidebar";
 import AppTopBar, { TopBarSlot } from "./AppTopBar";
 import CommandPalette from "./CommandPalette";
@@ -140,10 +140,10 @@ const AppLayout = ({ environments }) => {
         hidden={wizard}
         greet={listShown && Boolean(matchPath("/environments", pathname))}
       />
-      {/* The setup guide (OnboardingProvider in App) keeps the bottom-left
-          corner on every page, the wizard included; Aura keeps the
-          bottom-right. Inside the shell for its tooltip provider. */}
-      <GuideDock />
+      {/* The setup guide (OnboardingProvider in App) lives in the sidebar
+          footer and, while the sidebar is hidden, in the top bar; its
+          spotlight and dialogs are mounted once, here. */}
+      <GuideHost />
     </SidebarProvider>
   );
 };

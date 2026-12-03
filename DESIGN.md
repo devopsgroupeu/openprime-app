@@ -75,7 +75,7 @@ One cool neutral ramp (OKLCH hue 264); elevation background < card < popover < a
 | ----------------------------------- | -------------------------------------------------- | -------------------------------------------------- | ----------------------------------------------------- |
 | `--background`                      | `oklch(0.982 0.002 264)`                           | `oklch(0.215 0.005 264)`                           | Page canvas                                           |
 | `--card`                            | #ffffff                                            | `oklch(0.26 0.005 264)`                            | Cards, dialogs, sheets, row groups                    |
-| `--popover`                         | #ffffff                                            | `oklch(0.285 0.005 264)`                           | Menus, select lists, toasts, Aura window              |
+| `--popover`                         | #ffffff                                            | `oklch(0.285 0.005 264)`                           | Menus, select lists, popovers, toasts, Aura window    |
 | `--secondary`                       | `oklch(0.962 0.003 264)`                           | `oklch(0.305 0.005 264)`                           | Secondary buttons, select triggers, active filter tab |
 | `--muted`                           | `oklch(0.962 0.003 264)`                           | `oklch(0.3 0.005 264)`                             | Tiles, skeletons, tags, previews, code blocks         |
 | `--accent`                          | `oklch(0.945 0.004 264)`                           | `oklch(0.345 0.006 264)`                           | Hover and highlighted rows                            |
@@ -112,6 +112,7 @@ Inter (`font-sans`) for UI, JetBrains Mono (`font-mono`) for ids, regions, URLs,
 | Card titles, route tabs, Helm category names, empty-state titles           | `text-md` (14 / 20 px)                                            |
 | Dialog title, section H2 (`SettingsSection`)                               | `text-base font-medium`                                           |
 | Stat value / page H1                                                       | `text-lg font-semibold tabular-nums` / `text-xl font-semibold`    |
+| The Get started hero number ("2 / 5", 6.4a), the only larger size          | `text-3xl leading-none font-semibold tabular-nums`                |
 | Aura messages                                                              | `text-sm` inside `[data-slot="chat-thread"]`, remapped to 14 / 24 |
 | Inputs below md (no iOS zoom)                                              | `text-base md:text-sm` (Aura composer `md:text-md`)               |
 
@@ -140,30 +141,31 @@ buttons, switches, checkboxes, radios and tab triggers.
 
 `--radius` 0.5rem: `rounded-sm` 4, `-md` 6, `-lg` 8, `-xl` 12, `-2xl` 16.
 
-| Radius         | Elements                                                                                                                                           |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rounded-sm`   | Kbd, checkbox, `xs` icon and logo tiles                                                                                                            |
-| `rounded-md`   | Menu, select and command items, `sm` / `xs` / `icon-sm` / `icon-xs` buttons, tooltips, skeleton bars, tab triggers, tag badges                     |
-| `rounded-lg`   | Default buttons, inputs, select triggers, menus, cards, stat cards, callouts, filter tabs, toasts, nav rows, radio and template cards, code blocks |
-| `rounded-xl`   | Dialogs, row groups, empty boxes and their 44 px tile, SaveBar, detail cover band, Aura window and greeting, user message bubble                   |
-| `rounded-2xl`  | Aura composer                                                                                                                                      |
-| `rounded-full` | Badges, switches, avatars, Aura launcher and greeting Dismiss, Send and Stop, suggested prompts, stepper markers, the provider avatar on a cover   |
+| Radius         | Elements                                                                                                                                                                           |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rounded-sm`   | Kbd, checkbox, `xs` icon and logo tiles                                                                                                                                            |
+| `rounded-md`   | Menu, select and command items, `sm` / `xs` / `icon-sm` / `icon-xs` buttons, tooltips, skeleton bars, tab triggers, tag badges                                                     |
+| `rounded-lg`   | Default buttons, inputs, select triggers, menus, cards, stat cards, callouts, filter tabs, toasts, nav rows, radio and template cards, code blocks, the setup guide's sidebar card |
+| `rounded-xl`   | Dialogs, popovers, row groups, empty boxes and their 44 px tile, SaveBar, detail cover band, Aura window and greeting, user message bubble                                         |
+| `rounded-2xl`  | Aura composer                                                                                                                                                                      |
+| `rounded-full` | Badges, switches, avatars, Aura launcher and greeting Dismiss, Send and Stop, suggested prompts, stepper markers, the provider avatar on a cover                                   |
 
 ### 3.6 Elevation, borders, z-index
 
-| Element                                                         | Classes                                                                          |
-| --------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Resource card, stat card, logo tile                             | `shadow-(--shadow-ring-xs)`; card hover `bg-accent/40 shadow-(--shadow-ring-sm)` |
-| Row group (settings rows, detail list, service and chart lists) | `rounded-xl bg-card ring-1 ring-border ring-inset divide-y divide-border`        |
-| Radio, checkbox and template cards                              | `rounded-lg border bg-card`                                                      |
-| Primary / secondary button, select trigger                      | `shadow-(--shadow-button-primary)` / `shadow-(--shadow-button-secondary)`        |
-| Menus, select lists, toasts, Aura launcher, greeting and window | `border shadow-lg`                                                               |
-| Dialogs, sheets, SaveBar / tooltips                             | `border shadow-xl` / `shadow-sm`                                                 |
+| Element                                                                   | Classes                                                                          |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Resource card, stat card, logo tile                                       | `shadow-(--shadow-ring-xs)`; card hover `bg-accent/40 shadow-(--shadow-ring-sm)` |
+| Row group (settings rows, detail list, service and chart lists)           | `rounded-xl bg-card ring-1 ring-border ring-inset divide-y divide-border`        |
+| Radio, checkbox and template cards                                        | `rounded-lg border bg-card`                                                      |
+| Primary / secondary button, select trigger                                | `shadow-(--shadow-button-primary)` / `shadow-(--shadow-button-secondary)`        |
+| Menus, select lists, popovers, toasts, Aura launcher, greeting and window | `border shadow-lg`                                                               |
+| Dialogs, sheets, SaveBar / tooltips                                       | `border shadow-xl` / `shadow-sm`                                                 |
 
-No side-stripe borders, glows or nested cards. Z-index: `z-70` toasts and the setup guide's dock
-with its tooltip (above dialogs, 6.4a), `z-[66]` / `z-[65]` the guide's spotlight callout / ring,
-`z-50` portalled overlays and the skip link, `z-40` floating Aura (under every overlay), `z-20`
-SaveBar, `z-10` card actions and controls above a stretched link. Do not add layers.
+No side-stripe borders, glows or nested cards. Z-index: `z-70` toasts, `z-[66]` / `z-[65]` the
+setup guide's spotlight callout / ring (above dialogs, so the ring can mark a part of the AWS dialog,
+6.4a), `z-50` portalled overlays (dialogs, sheets, menus, popovers) and the skip link, `z-40`
+floating Aura (under every overlay), `z-20` SaveBar, `z-10` card actions and controls above a
+stretched link. Do not add layers.
 
 ### 3.7 Focus (MUST)
 
@@ -182,14 +184,14 @@ by script (the wizard step h1, `PageHeader headingRef`) is `outline-none` and an
 
 ### 3.8 Motion
 
-| What                         | How                                                                                                                |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Hover, press, color          | `transition-[color,background-color,...] duration-(--dur-fast)`, properties named; primary `hover:brightness-110`  |
-| Menu, select, tooltip        | Fade + small translate, enter `--dur-fast`, exit 90 ms; tooltips from scale 0.96                                   |
-| Dialog, alert dialog / sheet | Fade + scale 0.98, `--dur-base`, exit 135 ms / slide, `--dur-slow`, exit 180 ms                                    |
-| Sidebar, chevrons            | `duration-(--dur-slow) ease-(--ease-out)`; chevrons `transition-transform duration-(--dur-fast)`, `rotate-90` open |
-| Entrance                     | `motion-enter` (PageShell, ResourceCard, SaveBar, toasts); grids `motion-stagger` (30 ms steps, max 150 ms)        |
-| Loading                      | `animate-pulse` skeletons, `Spinner`, Aura's animated mark                                                         |
+| What                           | How                                                                                                                |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| Hover, press, color            | `transition-[color,background-color,...] duration-(--dur-fast)`, properties named; primary `hover:brightness-110`  |
+| Menu, select, tooltip, popover | Fade + small translate, enter `--dur-fast`, exit 90 ms; tooltips from scale 0.96                                   |
+| Dialog, alert dialog / sheet   | Fade + scale 0.98, `--dur-base`, exit 135 ms / slide, `--dur-slow`, exit 180 ms                                    |
+| Sidebar, chevrons              | `duration-(--dur-slow) ease-(--ease-out)`; chevrons `transition-transform duration-(--dur-fast)`, `rotate-90` open |
+| Entrance                       | `motion-enter` (PageShell, ResourceCard, SaveBar, toasts); grids `motion-stagger` (30 ms steps, max 150 ms)        |
+| Loading                        | `animate-pulse` skeletons, `Spinner`, Aura's animated mark                                                         |
 
 Only transform, opacity and filter animate (color and box-shadow on hover); nothing over 240 ms but
 spinners and loops (skeleton pulse, the setup guide's `guide-pulse` ring, 1.6 s); no JS animation
@@ -211,31 +213,31 @@ the page, below the card) with the white-wordmark logo, the logo tile stays whit
 
 ### 4.1 Shell (`src/components/layout/`)
 
-| Part              | Rule                                                                                                                                                                                                                                                                                                            |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Frame             | `AppLayout.jsx`: `SidebarProvider className="h-dvh"`, sidebar, `SidebarInset` (the `<main id="main">`) with the top bar and the one scroller; the viewport never scrolls, a new route starts at the top. Content gets `pb-16` (room for the Aura launcher) except under a SaveBar and in the wizard (`h-full`). |
-| Sidebar           | `AppSidebar.jsx`: logo (home), Search (palette), Hide sidebar; then "New environment" (active on create) and "Environments" (list, detail, edit); the user menu at the bottom. On `/settings/*` it swaps to "Back to app" + "Personal" with the `SETTINGS_TABS`. Never a second nav column in the content.      |
-| Rows              | `ROW` = `h-7 gap-1.5 rounded-lg px-1.5 text-sidebar-foreground/80`, `LABEL` = `h-6 px-1.5 text-xs font-normal text-sidebar-foreground/70`; active rows carry `aria-current="page"`. Any navigation closes the mobile Sheet.                                                                                     |
-| Nav registry      | `src/config/nav.js`: `SETTINGS_TABS` (id, label, icon, description) feeds settings, its sidebar and the palette; `wizardRoute(pathname)` tells create from edit. Never hard-code either.                                                                                                                        |
-| Top bar           | `AppTopBar.jsx`: `h-13 px-2`, hairline only when scrolled (`data-scrolled:border-border`); "Show sidebar" and "New environment" while the sidebar is hidden; crumbs from `breadcrumbsFor` (D-14); the `TopBarActions` slot at the right end.                                                                    |
-| Icon buttons      | `IconAction` (`label`, `icon`, `shortcutId`, `to`, `onClick`): ghost `icon-sm`, tooltip below with the label and `ShortcutKeys`, no tooltip below md.                                                                                                                                                           |
-| User menu         | `UserMenu.jsx`, opens upward, `w-60`, non-modal: name and email, Theme (Light, Dark), Settings, Help (Documentation, Keyboard shortcuts), Sign out.                                                                                                                                                             |
-| Shortcuts         | `src/lib/shortcuts.js`: Cmd/Ctrl+K palette, Cmd/Ctrl+B sidebar, Cmd/Ctrl+/ shortcuts dialog (`KeyboardShortcutsDialog.jsx`).                                                                                                                                                                                    |
-| Waits and crashes | While the catalog loads, the list and detail pages show their loading state, the wizard `WizardPageSkeleton`; other pages do not wait. `ErrorBoundary resetKey={pathname} fallback={PageCrash}` keeps the shell when a page crashes; a route change clears it. The root boundary in `App.jsx` is full screen.   |
-| Floating Aura     | `AuraChatButton hidden={wizard} greet={list}`: on every page but the wizard, where it stays mounted so its conversation survives; `greet` (`/environments` once the list shows its data, `useAuraGreeting`) shows the greeting once per page load (6.4).                                                        |
-| Setup guide       | `GuideDock` (`onboarding/`, state in `OnboardingContext` from `App.jsx`): bottom-left on every page and the wizard, beside the expanded sidebar from md; Aura keeps the bottom-right. In the shell for its tooltip provider. Renders nothing without an `OnboardingProvider` or after the five steps (6.4a).    |
-| Skip link, title  | `SkipLink` ("Skip to content" to `#main`); tab title "<page> - OpenPrime" via `PageHeader` or `useDocumentTitle`.                                                                                                                                                                                               |
+| Part              | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frame             | `AppLayout.jsx`: `SidebarProvider className="h-dvh"`, sidebar, `SidebarInset` (the `<main id="main">`) with the top bar and the one scroller; the viewport never scrolls, a new route starts at the top. Content gets `pb-16` (room for the Aura launcher) except under a SaveBar and in the wizard (`h-full`).                                                                                                                                                                                     |
+| Sidebar           | `AppSidebar.jsx`: logo (home), Search (palette), Hide sidebar; then "New environment" (active on create) and "Environments" (list, detail, edit); at the bottom the setup guide's card (6.4a) above the user menu. On `/settings/*` it swaps to "Back to app" + "Personal" with the `SETTINGS_TABS`. Never a second nav column in the content.                                                                                                                                                      |
+| Rows              | `ROW` = `h-7 gap-1.5 rounded-lg px-1.5 text-sidebar-foreground/80`, `LABEL` = `h-6 px-1.5 text-xs font-normal text-sidebar-foreground/70`; active rows carry `aria-current="page"`. Any navigation closes the mobile Sheet.                                                                                                                                                                                                                                                                         |
+| Nav registry      | `src/config/nav.js`: `SETTINGS_TABS` (id, label, icon, description) feeds settings, its sidebar and the palette; `wizardRoute(pathname)` tells create from edit. Never hard-code either.                                                                                                                                                                                                                                                                                                            |
+| Top bar           | `AppTopBar.jsx`: `h-13 px-2`, hairline only when scrolled (`data-scrolled:border-border`); "Show sidebar", "New environment" and the setup guide's "Get started" while the sidebar is hidden; crumbs from `breadcrumbsFor` (D-14); the `TopBarActions` slot at the right end.                                                                                                                                                                                                                       |
+| Icon buttons      | `IconAction` (`label`, `icon`, `shortcutId`, `to`, `onClick`): ghost `icon-sm`, tooltip below with the label and `ShortcutKeys`, no tooltip below md.                                                                                                                                                                                                                                                                                                                                               |
+| User menu         | `UserMenu.jsx`, opens upward, `w-60`, non-modal: name and email, Theme (Light, Dark), Settings, Help (Documentation, Keyboard shortcuts), Sign out.                                                                                                                                                                                                                                                                                                                                                 |
+| Shortcuts         | `src/lib/shortcuts.js`: Cmd/Ctrl+K palette, Cmd/Ctrl+B sidebar, Cmd/Ctrl+/ shortcuts dialog (`KeyboardShortcutsDialog.jsx`).                                                                                                                                                                                                                                                                                                                                                                        |
+| Waits and crashes | While the catalog loads, the list and detail pages show their loading state, the wizard `WizardPageSkeleton`; other pages do not wait. `ErrorBoundary resetKey={pathname} fallback={PageCrash}` keeps the shell when a page crashes; a route change clears it. The root boundary in `App.jsx` is full screen.                                                                                                                                                                                       |
+| Floating Aura     | `AuraChatButton hidden={wizard} greet={list}`: on every page but the wizard, where it stays mounted so its conversation survives; `greet` (`/environments` once the list shows its data, `useAuraGreeting`) shows the greeting once per page load (6.4).                                                                                                                                                                                                                                            |
+| Setup guide       | State in `OnboardingContext` (from `App.jsx`), UI in `onboarding/` (6.4a): `GuideSidebarCard` in the sidebar footer above the user menu, `GuideTopBarButton` in the top bar while the sidebar is hidden, both opening `GuideStepPopover`; `GuideHost` in `AppLayout` mounts the spotlight, the AWS dialog and the deploy guide once. All of it renders nothing without an `OnboardingProvider`, while the environment list failed or after the five steps. The page `/get-started` lists the steps. |
+| Skip link, title  | `SkipLink` ("Skip to content" to `#main`); tab title "<page> - OpenPrime" via `PageHeader` or `useDocumentTitle`.                                                                                                                                                                                                                                                                                                                                                                                   |
 
 ### 4.2 Pages: width, header, list, detail, settings
 
 `PageShell width` (`shared/page-shell.jsx`) renders `motion-enter mx-auto flex w-full flex-col gap-6`;
 one per page, and no page sets its own `max-w`.
 
-| `width`          | Max width                      | Gutters                            | Use for                                   |
-| ---------------- | ------------------------------ | ---------------------------------- | ----------------------------------------- |
-| `wide` (default) | none                           | `px-4 pt-6 pb-16 md:px-8 md:pt-12` | Environments list                         |
-| `detail`         | `--content-detail` 52rem       | list gutters                       | Environment detail, Not found, page crash |
-| `settings`       | `--content-settings` 53.125rem | `px-4 py-6 md:px-8 md:py-8`        | Settings pages, the wizard's step column  |
+| `width`          | Max width                      | Gutters                            | Use for                                                |
+| ---------------- | ------------------------------ | ---------------------------------- | ------------------------------------------------------ |
+| `wide` (default) | none                           | `px-4 pt-6 pb-16 md:px-8 md:pt-12` | Environments list                                      |
+| `detail`         | `--content-detail` 52rem       | list gutters                       | Environment detail, Get started, Not found, page crash |
+| `settings`       | `--content-settings` 53.125rem | `px-4 py-6 md:px-8 md:py-8`        | Settings pages, the wizard's step column               |
 
 - Header: `PageHeader` (`shared/page-header.jsx`; `title`, `description`, `status`, `actions`, `menu`,
   `icon`, `tile`, `documentTitle`, `headingRef`) is the only h1: `text-xl font-semibold text-balance`,
@@ -254,6 +256,8 @@ one per page, and no page sets its own `max-w`.
   `h-11 border-b-2 border-transparent px-3 text-md font-medium text-muted-foreground lg:h-13`,
   current `border-foreground text-foreground` with `aria-current="page"`, count `text-xs tabular-nums`.
   Owned resources get a page, never a modal.
+- Get started (`/get-started`, `GetStartedPage.jsx`, 6.4a): depth 1, no breadcrumb; the setup
+  guide's steps as a page, reached from the guide's "View all steps".
 - Settings (`/settings/:tab`; `/settings` and unknown tabs go to `/settings/account`):
   `PageShell width="settings" className="grow"` > `PageHeader` (label and description from
   `SETTINGS_TABS`) > `Separator` > a `gap-8` stack of `SettingsSection`s > `SaveBar`.
@@ -348,7 +352,10 @@ header buttons into the menu on small screens.
   puts `children` above the input. `modals/ConfirmDeleteModal.jsx` wraps it for environments and
   credentials.
 - `Sheet` (`ui/sheet.jsx`): `bg-card shadow-xl`, right `w-3/4 border-l sm:max-w-sm` (call sites widen
-  it); the wizard Aura and the mobile sidebar. Every overlay returns focus to its opener
+  it); the wizard Aura and the mobile sidebar.
+- `Popover` (`ui/popover.jsx`, Radix, non-modal): `z-50 w-72 rounded-xl border bg-popover p-4
+shadow-lg`, the menus' motion. Only the setup guide's step popover uses it (6.4a); it names
+  itself with `aria-labelledby`. Not for menus (5.3) or tooltips (5.5). Every overlay returns focus to its opener
   (`src/lib/focus-return.js`).
 
 ### 5.5 Tooltips, Kbd, tabs, filter tabs
@@ -447,7 +454,8 @@ Skeletons: `ListPageSkeleton`, `DetailPageSkeleton`, `SettingsPageSkeleton tab` 
 
 - A loading page keeps its static header (the list's, a settings tab's) and puts what waits in one
   `role="status" aria-busy="true"` region named for it: "Loading environments", "Loading
-  environment", "Loading account", "Loading the wizard". The region goes when the data is there.
+  environment", "Loading account", "Loading the wizard", "Loading your setup steps". The region goes
+  when the data is there.
 - They copy the loaded classes (grids, container switches, `max-sm` compact tiles, `max-md` 44 px
   controls, radii) and fill each text line box with a bar and margins (`my-0.5 h-3` is a 16 px
   `text-xs` line); the region map's block keeps its 2.6 aspect. Header, stat strip, toolbar and the
@@ -696,52 +704,97 @@ Skeletons: `ListPageSkeleton`, `DetailPageSkeleton`, `SettingsPageSkeleton tab` 
   the deployment". They tick from real data (a saved AWS key, an environment, a successful push);
   what the app cannot see (the repository address, the deployment) and whether the guide is
   collapsed live in the user's preferences (`onboarding`), so it reads the same on every device.
-  Pages that host a step report their progress (`setAwsProgress` from `AwsQuickConnect`, `setWizard`
-  from the wizard). The steps' words (titles, descriptions, notes, points and the spotlight's text)
-  live in `guideSteps.js`, shared by the dock and its tests.
-- Dock (`GuideDock.jsx`): fixed `bottom-4 left-4 z-[70]`. From md, while the sidebar is expanded, it
-  moves right by `translate-x-(--sidebar-width)` (`--dur-slow`, `--ease-out`, like the sidebar) into
-  the content, clear of the user menu; collapsed, offcanvas or below md it stays at `left-4`. Above a
-  SaveBar it moves to `bottom-24` like Aura, and `max-w-[calc(100vw-6rem)]` leaves the Aura launcher
-  its corner. It sits above dialogs (`z-50`), so it stays usable next to the AWS dialog, and drops to
-  `z-40` (under the overlay, inert like the page) while its own deploy guide is open. It goes away
-  once all five steps are done, with the toast "Your first environment is set up.".
-- Collapsed: one line, never closed for good: a pill
-  `rounded-full border bg-popover py-1.5 pr-3.5 pl-1.5 text-sm font-medium shadow-lg`
-  (`max-md:min-h-11`) with a 30 px progress ring, "Step N of 5" and the step title (truncated; sr-only
-  "Open the setup guide.") and a `ChevronUp`.
-- Expanded: `aside` "Setup guide", `w-75 rounded-xl border bg-popover text-sm shadow-lg`, at most
-  `calc(100dvh-6rem)` tall (`11rem` above a SaveBar), the body scrolls. Header `border-b`: a 40 px
-  ring (track `stroke-border`, progress `stroke-primary`, "N/5" `text-xs font-semibold tabular-nums`),
-  the label "Setup guide" with "N of 5 done" (`text-xs text-muted-foreground`), the h2
-  "Step N: <title>" (`font-medium`) and a ghost `icon-sm` "Collapse the setup guide" whose tooltip
-  takes the dock's layer (`z-[70]`).
-- Steps: finished steps share one muted line ("Done:" and their titles) with a check marker; the
-  others use the wizard stepper's markers (`size-6 rounded-full`): done `bg-primary/10 text-primary`
-  check, current `ring-2 ring-primary` (`aria-current="step"`, row `bg-muted/40`), upcoming
-  `ring-1 ring-border` muted. The current step opens up: its description (xs muted; in the wizard
-  "One form in N parts. You are in part N: <part>."), on a page that hosts the step its points (the
-  AWS dialog's three parts, the wizard's fields, Push to git or Edit on the detail page) as `size-2`
-  dots (`bg-primary` the current one; done ones struck through on one shared line), the action row
-  and the step's note. A step that ticks shows for 8 s a neutral `Callout` with `CircleCheck` (its
-  `doneText`, "Next step below.") in a `role="status"` region.
+  It looks again when the tab comes back into view. Pages that host a step report their progress
+  (`setAwsProgress` from `AwsQuickConnect`, `setWizard` from the wizard). The steps' words (titles,
+  descriptions, notes, points and the spotlight's text) live in `guideSteps.js`, shared by every
+  surface and the tests. The context also holds what the surfaces share: `justDone`, `showing`,
+  `targetFound` and `deployGuideOpen`. The guide is `active` while it is ready and a step is left;
+  it is never ready while the environment list failed to load.
+- Surfaces (Langdock's "Get started", without points or ranks): the sidebar card, a step's popover,
+  the top bar entry while the sidebar is hidden, and the page `/get-started`. `GuideHost`
+  (`AppLayout`) mounts the spotlight, the AWS dialog ("Connect AWS") and the deploy guide ("Show me
+  how") once; the others open them through the context. `GuideHost` also notices a step ticking:
+  `justDone` holds its `doneText` for 8 s, and the last one ends the guide with the toast "Your first
+  environment is set up.". `useGuidePoints` works out the current step's points on this page for
+  all of them.
+- Sidebar card (`GuideSidebarCard.jsx`, in `SidebarFooter` above the user menu, only while active):
+  a `section` named "Get started", `rounded-lg border bg-card text-sm` (the card is a step
+  lighter than the sidebar in both themes; `--border`, because `--sidebar-border` vanishes on the
+  card in dark). Its header is one button
+  (`aria-expanded`) that collapses or expands the card (`guide.collapsed`, saved): "Get started"
+  (`font-semibold`), "N% done" (`text-xs text-muted-foreground tabular-nums`), a `ChevronRight`
+  turned `rotate-90` while expanded, and a `h-1.5 rounded-full bg-border` bar with a `bg-primary`
+  fill (width set inline, not animated). Under it a `role="status"` region, always mounted, shows "<doneText> Next step below."
+  with a `text-primary` `CircleCheck` while `justDone` is set. Expanded: the five steps as sidebar
+  rows (`min-h-7 gap-1.5 rounded-lg px-1.5 py-1`, `hover:bg-sidebar-accent`, `max-md:min-h-11`),
+  titles truncated; the current row `bg-sidebar-accent font-medium` with `aria-current="step"` and
+  a second muted `text-xs` line, its current point on this page ("Name it", "Open the AWS
+  terminal"); done titles `line-through text-muted-foreground`. Markers (`StepIcon.jsx`): done is a
+  `bg-primary` circle with a check, named "Done"; to do a muted `CircleDashed`. Last a `border-t`
+  link "View all steps" with `ArrowRight` to `/get-started` (it also closes the mobile sheet).
+- Step popover (`GuideStepPopover.jsx`, `Popover` 5.4): a row opens it beside the sidebar
+  (`side="right" align="start"`, 12 px beyond the sidebar's edge, `collisionPadding` 16;
+  `side="top"` 12 px above the row in the mobile sheet), `w-80 max-w-[calc(100vw-2rem)] text-sm`,
+  scrolling inside the available height, named "Step N of 5 <title>": a neutral `Badge` "Step N of
+  5", the title as h2 (`text-md font-semibold`, a card name) and the step body.
+  An action that takes the user elsewhere (a dialog, another page, "Show me where", a saved
+  repository address) closes it and first puts the focus on its row, so a dialog opened next
+  returns the focus there; in the mobile sheet it also closes the sheet. The row whose popover is
+  open stays highlighted (`data-[state=open]`).
+- Top bar entry (`GuideTopBarButton.jsx`): while the sidebar is hidden (offcanvas, or the sheet below
+  md), after "Show sidebar" and "New environment": a ghost `sm` button with an 18 px progress ring
+  (`ProgressRing.jsx`: fill `stroke-primary`; the small rings, 18 px here and 16 px on the page,
+  draw their track in `stroke-input`, so the whole ring shows, reads as progress rather than a
+  spinner and stays visible as the only mark of the button below sm) and "Get started" from sm, the
+  ring alone below (`size-7` plus `TOUCH_HIT`), named "Get started, N of 5 done". It opens the
+  current step's popover below it with a `border-t` footer link "View all steps".
+- Step body (`GuideStepBody.jsx`, shared by the popover and the page): the current step opens up in
+  this order: its description (muted; in the wizard "One form in N parts. You are in part N:
+  <part>."), on a page that hosts the step its points (the AWS dialog's three parts, the wizard's
+  fields, Push to git or Edit on the detail page) as `text-xs` rows with `size-2` dots (`bg-primary`
+  the current one, `aria-current="step"`; the next ones `ring-1 ring-muted-foreground/60`; done
+  ones struck through on one shared line), the deploy keys lines, the
+  wizard's "go back" hint, the action row and the step's note. A done step shows its description
+  and its `doneText` with a `text-primary` `CircleCheck`; a step not reached yet only its
+  description and note, no actions.
 - Actions: one primary per step, its forward action: "Connect AWS", step 2's "Continue" (with a
-  secondary "Open GitHub"), "Create environment", "Open environment", "Show me how" (with a ghost
-  "Mark as done"). Next to the current point the inline link "Show me where" (`aria-pressed`,
-  disabled until its element is on screen); a done point that opens a page keeps "Open again". The
-  deploy keys point adds a primary "Open deploy keys" and the three clicks on GitHub, "Tick Allow
-  write access." in a warning `Callout`. External links open a new tab (`rel="noopener noreferrer"`)
-  with the `ExternalLink` icon.
-- Step 2 form: `Field` "Created it? Paste the address from your browser:", a mono `Input`
-  (`guide-repo-address`) and "Continue", off while empty; a wrong address shows a `FieldError`
-  (`aria-invalid`, `aria-describedby`). Back from GitHub in another tab, the empty field takes focus.
-- Spotlight (`GuideSpotlight.jsx`): while the dock is expanded, the current point's element gets a
-  ring 6 px around it, `fixed z-[65] rounded-xl border-2 border-primary`, with the `guide-pulse`
-  ring pulsing outwards (`src/index.css`, transform and opacity). Its position is read every frame,
-  so it follows scrolling and elements that appear late (a dialog opening). "Show me where" adds the
-  overlay scrim around the ring (`shadow-[0_0_0_9999px] shadow-black/15 dark:shadow-black/60`,
-  fading by opacity at `--dur-base`), scrolls the element into view and opens a 320 px callout below
-  it (above when there is no room): `role="dialog" aria-modal="false"`,
+  secondary "Open GitHub"), "Create environment" (off the wizard), "Open environment" (off the
+  detail page), "Show me how" (with a ghost "Mark as done"). Next to the current point the inline
+  link "Show me where" (`aria-pressed`, disabled until its element is on screen); a done point that
+  opens a page keeps "Open again". The deploy keys point adds a primary "Open deploy keys" and the
+  three clicks on GitHub, "Tick Allow write access." in a warning `Callout`. External links open a
+  new tab (`rel="noopener noreferrer"`) with the `ExternalLink` icon.
+- Step 2 form: `Field` "Created it? Paste the address from your browser:", a mono `Input` and
+  "Continue", off while empty; a wrong address shows a `FieldError` (`aria-invalid`,
+  `aria-describedby`). Its ids are per instance (`guide-repo-address-<useId>`), because the page
+  and a popover can show the form at once. Back from GitHub in another tab, the empty field takes
+  focus.
+- Page (`GetStartedPage.jsx`, `/get-started`, `PageShell width="detail"`, no breadcrumb): a hero,
+  a half-circle gauge (SVG 160 x 88, 12 px round stroke, track `stroke-border`, fill
+  `stroke-primary`) with "N / 5" (`text-3xl leading-none font-semibold tabular-nums`, " / 5" muted)
+  and "steps done" under it, one paragraph; then `PageHeader` "Get started with OpenPrime" (tab
+  "Get started - OpenPrime") with "Five steps from sign-up to a running environment.". Then one row
+  group (`rounded-xl bg-card ring-1 ring-border ring-inset`), a `section` "Set up OpenPrime": a
+  `border-b` header with the h2 (`text-md font-semibold`), "N / 5" (muted `text-sm`) and "N% done"
+  (`text-xs`) with a 16 px ring, then the five steps as `Collapsible` rows, each trigger a button
+  inside an h3: `px-3.5 py-3 gap-3` (`max-md:min-h-11`), `hover:bg-muted/40`, inset focus ring,
+  the 20 px `StepIcon`, the title (wrapping; `font-medium` and `aria-current="step"` when current,
+  struck through and muted when done) and a chevron that turns `rotate-90`. An open row is
+  `bg-muted/30` as a whole (no `border-t`), its `GuideStepBody` indented under the title
+  (`pl-11.5`). The current step is open on load, and a step that becomes current opens too; others
+  open and close freely. An action in a body first focuses its row. Once all five are done the
+  rows stay, all done. While the guide is not ready: the gauge's track and a bar (the hero is
+  `aria-hidden`) and a skeleton of the card in the region "Loading your setup steps"; if the
+  environment list failed, the list's `ErrorState` ("environments", Try again) instead.
+- Spotlight (`GuideSpotlight.jsx`): the current point's element (found on screen, reported as
+  `targetFound`) gets a ring 6 px around it while the card is expanded (`quiet` while collapsed,
+  when it still reports the element, so "Show me where" works from the top bar),
+  `fixed z-[65] rounded-xl border-2 border-primary`, with the `guide-pulse` ring pulsing outwards
+  (`src/index.css`, transform and opacity). Its position is read every frame, so it follows
+  scrolling and elements that appear late (a dialog opening). "Show me where" adds the overlay
+  scrim around the ring (`shadow-[0_0_0_9999px] shadow-black/15 dark:shadow-black/60`, fading by
+  opacity at `--dur-base`), scrolls the element into view and opens a 320 px callout below it
+  (above when there is no room): `role="dialog" aria-modal="false"`,
   `z-[66] motion-enter rounded-xl border bg-popover p-4 shadow-lg`, title `font-semibold`, muted
   text, primary "Got it". Escape or "Got it" ends it, and the next step starts quiet. Only the
   callout takes pointer events, so the page stays usable. Under reduced motion the pulse stops and
@@ -756,7 +809,7 @@ Skeletons: `ListPageSkeleton`, `DetailPageSkeleton`, `SettingsPageSkeleton tab` 
   and approving it twice. GitHub pages are secondary link buttons; a repository not on github.com
   gets a warning `Callout` and no links. Escape, the X and "Close" close it, an outside click does
   not (it would lose the pasted line and the key), and closing forgets both.
-- AWS quick connect (`modals/AwsQuickConnect.jsx`): adding an AWS credential (the dock's "Connect
+- AWS quick connect (`modals/AwsQuickConnect.jsx`): adding an AWS credential (the guide's "Connect
   AWS", Settings) opens `CloudCredentialModal` on it: "Connect your AWS account", `size="lg"`,
   scrolling inside `max-h-[calc(100dvh-2rem)]`. A numbered list on the stepper's markers: "Open the
   AWS terminal" (secondary "Open AWS CloudShell"), "Copy this command, paste it into the terminal and
@@ -765,9 +818,11 @@ Skeletons: `ListPageSkeleton`, `DetailPageSkeleton`, `SettingsPageSkeleton tab` 
   secondary "Copy command", then "Copied"), "Paste the line it prints, starting with openprime:" (a
   mono password `Input`; "AWS account <id> recognized" with a `text-primary` `CircleCheck`, or a
   `text-destructive` line). Footer: the link "I already have an access key" (the key form) left,
-  primary "Connect" right. Adding is non-modal (`modal={false}`, its own `z-50` scrim, outside
-  clicks ignored), so the dock and the spotlight stay usable and in the accessibility tree; editing
-  stays a modal dialog.
+  primary "Connect" right. Adding and editing are both a modal `Dialog`: Escape and an outside
+  click close it unless it is saving. The dialog's own numbered parts guide the user; behind the
+  overlay the sidebar card keeps ticking its points but is `aria-hidden` and takes no clicks, so
+  "Show me where" is out of reach while connecting. The spotlight's passive ring, above the
+  overlay, still marks the current part.
 - Targets: an element the guide points at carries `data-guide="<name>"`, named by a point's `target`
   in `guideSteps.js` and found with `document.querySelector`: `aws-open-cloudshell`,
   `aws-copy-command`, `aws-paste-line`, `aws-connect`, `wizard-name`, `wizard-create-backend`,

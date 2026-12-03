@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router";
 import EnvironmentsPage from "./components/EnvironmentsPage";
 import EnvironmentDetailPage from "./components/EnvironmentDetailPage";
+import GetStartedPage from "./components/GetStartedPage";
 import SettingsPage from "./components/SettingsPage";
 import WizardPage from "./components/WizardPage";
 import AppLayout from "./components/layout/AppLayout";
@@ -212,6 +213,18 @@ function AppContent() {
                 element={<Navigate to="/settings/account" replace />}
               />
               <Route path="/settings/:tab" element={<SettingsPage />} />
+              {/* The setup guide as a page (the sidebar card's "View all
+                  steps"). It waits for the environment list, so it shows
+                  the list's failure too. */}
+              <Route
+                path="/get-started"
+                element={
+                  <GetStartedPage
+                    loadError={loadError}
+                    onRetry={loadEnvironments}
+                  />
+                }
+              />
               <Route
                 path="*"
                 element={

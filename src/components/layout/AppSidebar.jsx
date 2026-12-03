@@ -17,6 +17,7 @@ import {
 import logo from "../../assets/openprime-logo-color.svg";
 import logoInverse from "../../assets/openprime-logo-color-inverse.svg";
 import { SETTINGS_TABS, wizardRoute } from "../../config/nav";
+import GuideSidebarCard from "../onboarding/GuideSidebarCard";
 import { IconAction } from "./IconAction";
 import UserMenu from "./UserMenu";
 
@@ -192,6 +193,8 @@ export default function AppSidebar({ onSearch, onShortcuts }) {
         </>
       )}
       <SidebarFooter className="gap-2 px-2 pt-1 pb-2">
+        {/* The setup guide, above the user menu, until it is done. */}
+        <GuideSidebarCard />
         <UserMenu onShortcuts={onShortcuts} />
       </SidebarFooter>
     </Sidebar>

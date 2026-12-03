@@ -233,17 +233,34 @@ describe("CloudCredentialModal", () => {
     ).toBeInTheDocument();
   });
 
-  // The setup guide's dock and spotlight work next to the dialog while adding.
-  it("keeps the page outside reachable while adding", () => {
+  // Adding is a modal dialog like editing: the setup guide behind it stays
+  // mounted (its points keep ticking) but is hidden and inert.
+  it("hides the page outside while adding, like editing", () => {
     render(
       <>
-        <aside aria-label="Setup guide" />
+        <aside aria-label="Get started" />
         <CloudCredentialModal {...baseProps} />
       </>,
     );
 
     expect(
-      screen.getByRole("complementary", { name: "Setup guide" }),
+      screen.queryByRole("complementary", { name: "Get started" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("complementary", { name: "Get started", hidden: true }),
     ).toBeInTheDocument();
+  });
+
+  it("closes on a click outside while adding, like editing", async () => {
+    const onClose = vi.fn();
+    render(<CloudCredentialModal {...baseProps} onClose={onClose} />);
+    // Radix listens for outside clicks from the next tick on.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    const overlay = document.querySelector('[data-slot="dialog-overlay"]');
+    fireEvent.pointerDown(overlay);
+    fireEvent.click(overlay);
+
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
