@@ -273,7 +273,8 @@ describe("environments list reload", () => {
 
 // The setup guide looks again when the tab comes back (from CloudShell or
 // GitHub): a reload that fails there changes nothing on screen, as on main.
-// It neither hides the guide nor closes its AWS dialog.
+// It neither hides the guide nor closes the AWS dialog step 1 leads to (on
+// Settings, Cloud credentials).
 test("a failed quiet reload keeps the guide and its AWS dialog", async () => {
   let failing = false;
   let loads = 0;
@@ -298,6 +299,9 @@ test("a failed quiet reload keeps the guide and its AWS dialog", async () => {
     );
     fireEvent.click(
       within(card).getByRole("button", { name: /Connect your AWS account/ }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Add credentials" }),
     );
     const dialog = await screen.findByRole("dialog", {
       name: "Connect your AWS account",

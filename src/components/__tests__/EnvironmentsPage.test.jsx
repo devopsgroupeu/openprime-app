@@ -6,9 +6,13 @@ import {
   within,
 } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { http, HttpResponse } from "msw";
+import { server } from "../../mocks/server";
+import { OnboardingProvider } from "../../contexts/OnboardingContext";
 import { ThemeProvider } from "../../contexts/ThemeContext";
 import { ToastProvider } from "../../contexts/ToastContext";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { AuraGreeting } from "../AuraChatButton";
 import EnvironmentsPage from "../EnvironmentsPage";
 import { coverGradient } from "@/components/shared/cover-gradient";
 import {
@@ -826,5 +830,182 @@ describe("EnvironmentsPage across providers", () => {
         screen.getByRole("status", { name: "Query" }),
       ).toBeEmptyDOMElement(),
     );
+  });
+});
+
+// First run while the setup guide runs (GETSTARTED.md 5): the empty state
+// becomes the guide's setup panel, in the same place. The real
+// OnboardingProvider over MSW, as the shell has it above the routes.
+describe("EnvironmentsPage while the setup guide runs", () => {
+  const REPO = "git@github.com:acme/infra.git";
+  const KEY = [{ id: "cred-1", provider: "aws" }];
+  function serve({ credentials = [], onboarding } = {}) {
+    server.use(
+      http.get("*/cloud-credentials", () => HttpResponse.json({ credentials })),
+      http.get("*/users/me/preferences", () =>
+        HttpResponse.json({ preferences: onboarding ? { onboarding } : {} }),
+      ),
+    );
+  }
+  function Where() {
+    return <p data-testid="location">{useLocation().pathname}</p>;
+  }
+  // Aura's greeting is told whether the list shows its data.
+  let greet;
+  function renderWithGuide({ environments = [] } = {}) {
+    greet = vi.fn();
+    return render(
+      <ThemeProvider>
+        <ToastProvider>
+          <TooltipProvider>
+            <MemoryRouter initialEntries={["/environments"]}>
+              <OnboardingProvider environments={environments}>
+                <AuraGreeting.Provider value={greet}>
+                  <Routes>
+                    <Route
+                      path="/environments"
+                      element={<EnvironmentsPage environments={environments} />}
+                    />
+                    <Route path="*" element={<Where />} />
+                  </Routes>
+                </AuraGreeting.Provider>
+              </OnboardingProvider>
+            </MemoryRouter>
+          </TooltipProvider>
+        </ToastProvider>
+      </ThemeProvider>,
+    );
+  }
+  const findPanel = async () =>
+    (await screen.findByText("Set up your first environment")).closest(
+      '[data-slot="empty-state"]',
+    );
+  // The rows' visible titles (a locked row also tells screen readers which
+  // step comes first, in an sr-only span).
+  const rows = (panel) =>
+    within(
+      within(panel).getByRole("list", { name: "Setup steps" }),
+    ).getAllByRole("listitem");
+  const steps = (panel) =>
+    rows(panel).map((item) =>
+      [...item.children]
+        .filter((child) => !child.classList.contains("sr-only"))
+        .map((child) => child.textContent)
+        .join("")
+        .trim(),
+    );
+
+  it("starts a new user at step 1 instead of an empty list", async () => {
+    serve();
+    renderWithGuide();
+    // The guide reads its steps after the list: the skeleton waits for it,
+    // so the plain empty state never flashes first.
+    expect(
+      screen.getByRole("status", { name: "Loading environments" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No environments yet")).not.toBeInTheDocument();
+
+    const panel = await findPanel();
+    expect(panel).toHaveTextContent(
+      "Five short steps take you from here to infrastructure running in your AWS account.",
+    );
+    expect(panel).toHaveTextContent("Step 1 of 5");
+    expect(steps(panel)).toEqual([
+      "Connect your AWS account",
+      "Create an empty repository on GitHub",
+      "Describe your environment",
+      "Send the code to your repository",
+      "Start the deployment",
+    ]);
+    const current = panel.querySelector('[aria-current="step"]');
+    expect(current).toHaveTextContent("Connect your AWS account");
+    expect(current).toHaveClass("bg-accent", "font-medium");
+    // The four after it wait for it, and say so to screen readers too.
+    expect(panel.querySelectorAll('[data-slot="step-locked"]')).toHaveLength(4);
+    for (const item of rows(panel).slice(1)) {
+      expect(item.querySelector(".sr-only")).toHaveTextContent(
+        "Do step 1 first: Connect your AWS account.",
+      );
+    }
+    expect(rows(panel)[0].querySelector(".sr-only")).toBeNull();
+    expect(screen.queryByText("No environments yet")).not.toBeInTheDocument();
+    // One way forward on the page: the panel's, not New environment too.
+    expect(
+      screen.queryByRole("link", { name: "New environment" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(panel).getByRole("link", { name: "View all steps" }),
+    ).toHaveAttribute("href", "/get-started");
+    // Aura does not greet over it: one voice on the first screen.
+    expect(greet).not.toHaveBeenCalledWith(true);
+
+    // Its primary is step 1's click: Settings, Cloud credentials.
+    fireEvent.click(
+      within(panel).getByRole("button", { name: "Start step 1: Connect AWS" }),
+    );
+    expect(await screen.findByTestId("location")).toHaveTextContent(
+      "/settings/cloud-credentials",
+    );
+  });
+
+  it("moves on with the guide: done steps checked, the next one current", async () => {
+    serve({ credentials: KEY });
+    renderWithGuide();
+
+    const panel = await findPanel();
+    expect(panel).toHaveTextContent("Step 2 of 5");
+    const first = within(panel).getByText("Connect your AWS account");
+    expect(first).toHaveClass("line-through");
+    expect(first.closest("li")).toContainElement(
+      within(panel).getByRole("img", { name: "Done" }),
+    );
+    expect(panel.querySelector('[aria-current="step"]')).toHaveTextContent(
+      "Create an empty repository on GitHub",
+    );
+    expect(panel.querySelectorAll('[data-slot="step-locked"]')).toHaveLength(3);
+
+    fireEvent.click(
+      within(panel).getByRole("button", {
+        name: "Start step 2: Create a repository",
+      }),
+    );
+    expect(await screen.findByTestId("location")).toHaveTextContent(
+      "/get-started",
+    );
+  });
+
+  it("starts step 3 in the wizard", async () => {
+    serve({ credentials: KEY, onboarding: { repoUrl: REPO } });
+    renderWithGuide();
+
+    const panel = await findPanel();
+    fireEvent.click(
+      within(panel).getByRole("button", {
+        name: "Start step 3: Create environment",
+      }),
+    );
+    expect(await screen.findByTestId("location")).toHaveTextContent(
+      "/environments/create",
+    );
+  });
+
+  it("keeps a search without matches as it is", async () => {
+    serve({ credentials: KEY });
+    renderWithGuide({ environments: [prod] });
+
+    await waitFor(() => expect(cardNames()).toEqual(["demo-prod"]));
+    fireEvent.change(search(), { target: { value: "nothing-like-it" } });
+    expect(screen.getByText("No environments found")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Set up your first environment"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the plain first-run state without the guide", () => {
+    renderPage({ environments: [] });
+    expect(screen.getByText("No environments yet")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Set up your first environment"),
+    ).not.toBeInTheDocument();
   });
 });

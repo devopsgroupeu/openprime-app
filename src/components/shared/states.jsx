@@ -22,8 +22,9 @@ const DASHED = "border border-dashed border-input";
 
 /**
  * First run: dashed box, 44 px icon tile, what goes here (+ an example or the formats) and one
- * action. Filtered: the same box with a Search tile, "Try a different keyword..." and a clear
- * button, so a list is never a dead end.
+ * action; `children` (the setup guide's checklist) go between the text and the action. Filtered:
+ * the same box with a Search tile, "Try a different keyword..." and a clear button, so a list is
+ * never a dead end.
  */
 export function EmptyState(props) {
   if (props.variant === "filtered") {
@@ -57,6 +58,7 @@ export function EmptyState(props) {
         <EmptyTitle>{props.title}</EmptyTitle>
         <EmptyDescription>{props.description}</EmptyDescription>
       </EmptyHeader>
+      {props.children}
       {props.action ? <EmptyContent>{props.action}</EmptyContent> : null}
     </Empty>
   );

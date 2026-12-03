@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
@@ -15,7 +15,13 @@ import { useOnboarding } from "../contexts/OnboardingContext";
 import GuideStepBody from "./onboarding/GuideStepBody";
 import { ProgressRing } from "./onboarding/ProgressRing";
 import { StepIcon } from "./onboarding/StepIcon";
-import { STEPS, STEP_ORDER } from "./onboarding/guideSteps";
+import {
+  STEPS,
+  STEP_ORDER,
+  lockedHint,
+  stepStatus,
+} from "./onboarding/guideSteps";
+import { GET_STARTED } from "./onboarding/useGuidePoints";
 
 const TOTAL = STEP_ORDER.length;
 
@@ -90,13 +96,48 @@ function Hero({ done }) {
 
 /**
  * One step: a full-row trigger (marker, title, chevron) over GuideStepBody,
- * indented under the title. An action in the body that takes the user
- * elsewhere (a dialog, the repository address saved) first puts the focus on
- * the row, so a dialog gives it back there and a step that ticks does not
- * drop it.
+ * indented under the title. `status` is stepStatus's: done (checked, title
+ * struck through), current (`aria-current`, title medium) or locked (a lock,
+ * title muted, and `hint`, "Do step N first", as the trigger's description,
+ * since the lock is not named). An action in the body that takes the user
+ * elsewhere (a tour, a dialog, the repository address saved) first puts the
+ * focus on the row and starts from it, so the highlight or a dialog gives it
+ * back there and a step that ticks does not drop it. `landing` changes when
+ * another page sends the user to this step (a done or locked step's click):
+ * the row scrolls to the top and takes the focus, so it does not open below
+ * the fold.
  */
-function StepRow({ step, done, current, open, onOpenChange }) {
+function StepRow({ step, status, hint, open, onOpenChange, landing }) {
   const trigger = useRef(null);
+  const id = useId();
+  const current = status === "current";
+  const locked = status === "locked";
+
+  useEffect(() => {
+    const row = trigger.current;
+    if (!landing || !row) return undefined;
+    row.scrollIntoView({
+      block: "start",
+      behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+    });
+    // The popover or the mobile sheet the click came from gives the focus
+    // back to its opener as it goes: take it after that, half a second at
+    // most.
+    const until = Date.now() + 500;
+    let timer;
+    const focus = () => {
+      const closing = document.querySelector(
+        '[role="dialog"][data-state="closed"]',
+      );
+      if (closing && Date.now() < until) timer = setTimeout(focus, 50);
+      else row.focus({ preventScroll: true });
+    };
+    focus();
+    return () => clearTimeout(timer);
+  }, [landing]);
+
   return (
     <li>
       <Collapsible
@@ -108,16 +149,18 @@ function StepRow({ step, done, current, open, onOpenChange }) {
           <CollapsibleTrigger
             ref={trigger}
             aria-current={current ? "step" : undefined}
+            aria-describedby={locked ? `${id}-hint` : undefined}
             className="group flex w-full items-center gap-3 px-3.5 py-3 text-left text-sm outline-none transition-[background-color] duration-(--dur-fast) hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset max-md:min-h-11"
           >
             {/* The space keeps "Done" and the title two words in the
                 row's name; the flex row does not render it. */}
-            <StepIcon done={done} size="md" />{" "}
+            <StepIcon state={status} size="md" />{" "}
             <span
               className={cn(
                 "min-w-0 flex-1",
                 current && "font-medium",
-                done && "text-muted-foreground line-through",
+                status === "done" && "text-muted-foreground line-through",
+                locked && "text-muted-foreground",
               )}
             >
               {STEPS[step].title}
@@ -128,10 +171,18 @@ function StepRow({ step, done, current, open, onOpenChange }) {
             />
           </CollapsibleTrigger>
         </h3>
+        {locked ? (
+          <span id={`${id}-hint`} hidden>
+            {hint}
+          </span>
+        ) : null}
         <CollapsibleContent className="pr-3.5 pb-3.5 pl-11.5">
           <GuideStepBody
             step={step}
-            onAction={() => trigger.current?.focus()}
+            onAction={() => {
+              trigger.current?.focus();
+              return trigger.current;
+            }}
           />
         </CollapsibleContent>
       </Collapsible>
@@ -144,8 +195,11 @@ function StepRow({ step, done, current, open, onOpenChange }) {
  * "N / 5", "N% done" with a small ring, then a row per step. The current
  * step is open on load; when the guide moves on (a step ticks here), the new
  * current step opens too, and so does a step another page sent the user to
- * (a click on a done step or on step 2 in the sidebar card: the navigation's
- * `state.step`). Other rows open and close on their own.
+ * (a click on a done or locked step, or on step 2, in the sidebar card: the
+ * navigation's `state.step`). Other rows open and close on their own. The
+ * step sent to is also brought into view with the focus on its row, unless
+ * that click started step 2's tour here (the tour scrolls to its point and
+ * takes the focus).
  */
 function StepsCard({ guide }) {
   const id = useId();
@@ -160,6 +214,13 @@ function StepsCard({ guide }) {
   );
   const [shown, setShown] = useState(current);
   const [visit, setVisit] = useState(location.key);
+  // The step this visit sent the user to, to bring into view: none when the
+  // click started step 2's tour here.
+  const landOn = () =>
+    asked && !(guide.showing && guide.showOn === GET_STARTED)
+      ? { step: asked, key: location.key }
+      : null;
+  const [landing, setLanding] = useState(landOn);
   let opened = open;
   if (current !== shown) {
     setShown(current);
@@ -167,6 +228,7 @@ function StepsCard({ guide }) {
   }
   if (location.key !== visit) {
     setVisit(location.key);
+    setLanding(landOn());
     if (asked && !opened.includes(asked)) opened = [...opened, asked];
   }
   if (opened !== open) setOpen(opened);
@@ -191,14 +253,15 @@ function StepsCard({ guide }) {
         </span>
       </div>
       <ol className="divide-y divide-border">
-        {STEP_ORDER.map((step, index) => (
+        {STEP_ORDER.map((step) => (
           <StepRow
             key={step}
             step={step}
-            done={guide.steps[index].done}
-            current={step === current}
+            status={stepStatus(guide.steps, step)}
+            hint={lockedHint(guide.steps)}
             open={open.includes(step)}
             onOpenChange={toggle(step)}
+            landing={landing?.step === step ? landing.key : null}
           />
         ))}
       </ol>

@@ -31,8 +31,9 @@ import AwsQuickConnect from "./AwsQuickConnect";
 
 const ACCOUNT_ID_REGEX = /^\d{12}$/;
 
-// `onCloseAutoFocus`: where the focus goes when it closes (the setup guide
-// gives it back to the step row that opened it); by default, to the opener.
+// `onCloseAutoFocus`: where the focus goes when it closes (Settings gives it
+// back to the button that opened it); by default, nowhere (it has no
+// trigger).
 
 const CloudCredentialModal = ({
   credential,

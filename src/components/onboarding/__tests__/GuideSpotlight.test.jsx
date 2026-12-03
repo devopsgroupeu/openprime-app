@@ -64,12 +64,38 @@ describe("GuideSpotlight", () => {
     const card = await screen.findByRole("dialog", {
       name: "Paste the address",
     });
+    // Langdock's ring: 4 px larger than the element on every side.
     expect(document.querySelector('[data-slot="guide-ring"]')).toHaveStyle({
-      top: "398px",
-      height: "44px",
+      top: "396px",
+      height: "48px",
     });
-    // 400 - 2 (ring) - 12 (gap) - 160 (card)
-    expect(card).toHaveStyle({ top: "226px" });
+    // 400 - 4 (ring) - 12 (gap) - 160 (card)
+    expect(card).toHaveStyle({ top: "224px" });
+  });
+
+  // A point that asks for it (Add credentials, Open GitHub, Continue) gets
+  // its card below the element, clear of what the element belongs to.
+  it("puts the card below the element for a point that asks for it", async () => {
+    layOut();
+    render(
+      <>
+        <input aria-label="Address" data-guide="field" />
+        <GuideSpotlight
+          target="field"
+          showing
+          title="Paste the address"
+          text="Paste it here."
+          placement="below"
+          onNext={() => {}}
+          onClose={() => {}}
+        />
+      </>,
+    );
+    const card = await screen.findByRole("dialog", {
+      name: "Paste the address",
+    });
+    // 400 + 40 (element) + 4 (ring) + 12 (gap)
+    expect(card).toHaveStyle({ top: "456px" });
   });
 
   it("keeps the field's own label clear", async () => {
@@ -86,6 +112,251 @@ describe("GuideSpotlight", () => {
     });
     // Above the label: 360 - 12 (gap) - 160 (card)
     expect(card).toHaveStyle({ top: "188px" });
+  });
+});
+
+// Langdock's overlay (GETSTARTED.md 1): while the card shows next to its
+// ring, the rest of the app is dimmed and a layer with a hole at the ring
+// takes every click outside it.
+describe("GuideSpotlight overlay", () => {
+  const ring = () => document.querySelector('[data-slot="guide-ring"]');
+  const catcher = () => document.querySelector('[data-slot="guide-catcher"]');
+
+  it("dims the app around the ring and leaves a hole at it", async () => {
+    layOut();
+    render(
+      <>
+        <input aria-label="Address" data-guide="field" />
+        {spotlight}
+      </>,
+    );
+    await screen.findByRole("dialog", { name: "Paste the address" });
+
+    expect(ring()).toHaveClass("guide-dim");
+    expect(ring()).not.toHaveClass("guide-pulse");
+    // The ring's box: 400 - 4 to 600 + 4 across, 400 - 4 to 440 + 4 down.
+    expect(catcher().style.clipPath).toBe(
+      "polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, 396px 396px, 396px 444px, 604px 444px, 604px 396px, 396px 396px)",
+    );
+    expect(catcher()).toHaveAttribute("aria-hidden", "true");
+  });
+
+  // A click on the dim ends it and reaches nothing under it: the layer is
+  // still there when the click lands. The element in the hole keeps working.
+  it("ends on a click on the dim, not on the element in the hole", async () => {
+    layOut();
+    const onClose = vi.fn();
+    render(
+      <>
+        <input aria-label="Address" data-guide="field" />
+        <GuideSpotlight
+          target="field"
+          showing
+          title="Paste the address"
+          text="Paste it here."
+          onNext={() => {}}
+          onClose={onClose}
+        />
+      </>,
+    );
+    await screen.findByRole("dialog", { name: "Paste the address" });
+
+    fireEvent.pointerDown(screen.getByLabelText("Address"), {
+      pointerType: "mouse",
+    });
+    fireEvent.click(screen.getByLabelText("Address"));
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(catcher(), { pointerType: "mouse" });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(catcher()).not.toBeNull();
+    fireEvent.click(catcher());
+    expect(onClose).toHaveBeenCalledWith(false);
+
+    onClose.mockClear();
+    fireEvent.keyDown(document.activeElement, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledWith(true);
+  });
+
+  // Done: the user's next click must reach what it is on (Continue, the
+  // next field), so the dim and the layer go; the ring and the card stay.
+  it("lifts the dim and the layer once the point is done", async () => {
+    layOut();
+    render(
+      <>
+        <input aria-label="Address" data-guide="field" />
+        <GuideSpotlight
+          target="field"
+          showing
+          done
+          title="Paste the address"
+          text="Paste it here."
+          onNext={() => {}}
+          onClose={() => {}}
+        />
+      </>,
+    );
+    await screen.findByRole("dialog", { name: "Paste the address" });
+    expect(catcher()).toBeNull();
+    expect(ring()).not.toHaveClass("guide-dim");
+    expect(ring()).not.toHaveClass("guide-pulse");
+    expect(ring()).toHaveStyle({ top: "396px" });
+  });
+
+  // The page scrolls under the top bar: the ring and the hole cover only
+  // the part the page's scroller shows, never the top bar.
+  it("cuts the ring and the hole at the page's scroller", async () => {
+    const real = Element.prototype.getBoundingClientRect;
+    let scrollerTop = 420;
+    layout = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function measure() {
+        if (this.getAttribute("data-guide") === "field") return box(FIELD);
+        if (this.getAttribute("data-slot") === "page-scroller") {
+          return box({ left: 0, top: scrollerTop, width: 1024, height: 300 });
+        }
+        return real.call(this);
+      });
+    render(
+      <>
+        <div data-slot="page-scroller">
+          <input aria-label="Address" data-guide="field" />
+        </div>
+        {spotlight}
+      </>,
+    );
+    const card = await screen.findByRole("dialog", {
+      name: "Paste the address",
+    });
+    // The field shows from 420 to 440: the ring 4 px around that part.
+    await waitFor(() =>
+      expect(ring()).toHaveStyle({ top: "416px", height: "28px" }),
+    );
+    expect(catcher().style.clipPath).toContain("396px 416px, 396px 444px");
+
+    // Scrolled out of the scroller: no ring and no layer, the card stays.
+    scrollerTop = 460;
+    await waitFor(() => expect(ring()).toBeNull());
+    expect(catcher()).toBeNull();
+    expect(card).toBeInTheDocument();
+  });
+
+  it("keeps the passive ring plain: no dim, no layer", async () => {
+    layOut();
+    render(
+      <>
+        <input aria-label="Address" data-guide="field" />
+        <GuideSpotlight target="field" showing={false} onClose={() => {}} />
+      </>,
+    );
+    await waitFor(() => expect(ring()).not.toBeNull());
+    expect(ring()).toHaveClass("guide-pulse");
+    expect(ring()).not.toHaveClass("guide-dim");
+    expect(catcher()).toBeNull();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  // A card without a ring (the point is in another part of the wizard, or
+  // not on the page) neither dims nor blocks: Back must stay clickable.
+  it("neither dims nor blocks without a ring", async () => {
+    layOut();
+    const { rerender } = render(
+      <>
+        <button type="button">Back</button>
+        <GuideSpotlight
+          target="wizard-name"
+          showing
+          anchorless
+          title="Name it"
+          text="This is in part 1 of the form. Click Back to go there."
+          onNext={() => {}}
+          onClose={() => {}}
+        />
+      </>,
+    );
+    await screen.findByRole("dialog", { name: "Name it" });
+    expect(ring()).toBeNull();
+    expect(catcher()).toBeNull();
+
+    rerender(
+      <>
+        <button type="button">Back</button>
+        <GuideSpotlight
+          target="missing"
+          showing
+          title="Name it"
+          text="Type a short name."
+          onNext={() => {}}
+          onClose={() => {}}
+        />
+      </>,
+    );
+    expect(
+      await screen.findByRole("dialog", { name: "Name it" }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(ring()).toBeNull();
+    expect(catcher()).toBeNull();
+  });
+
+  it("links a page the point opens with a secondary button", async () => {
+    layOut();
+    render(
+      <>
+        <input aria-label="Address" data-guide="field" />
+        <GuideSpotlight
+          target="field"
+          showing
+          title="Add it on GitHub"
+          text="This opens the page on GitHub where the key goes."
+          action={{
+            href: "https://github.com/acme/infra/settings/keys/new",
+            label: "Open deploy keys",
+            title: "Open deploy keys for acme/infra",
+          }}
+          onNext={() => {}}
+          onClose={() => {}}
+        />
+      </>,
+    );
+    const card = await screen.findByRole("dialog", {
+      name: "Add it on GitHub",
+    });
+    expect(
+      within(card).getByRole("link", { name: /Open deploy keys/ }),
+    ).toHaveAttribute("data-variant", "secondary");
+  });
+
+  it("counts the points of a longer tour", async () => {
+    layOut();
+    const { rerender } = render(
+      <>
+        <input aria-label="Address" data-guide="field" />
+        <GuideSpotlight
+          target="field"
+          showing
+          title="Paste its address"
+          text="Paste it here."
+          progress={{ at: 2, of: 3 }}
+          nextLabel="Next"
+          onNext={() => {}}
+          onClose={() => {}}
+        />
+      </>,
+    );
+    const card = await screen.findByRole("dialog", {
+      name: "Paste its address",
+    });
+    expect(within(card).getByText("2 of 3")).toHaveClass("tabular-nums");
+
+    rerender(
+      <>
+        <input aria-label="Address" data-guide="field" />
+        {spotlight}
+      </>,
+    );
+    expect(
+      await screen.findByRole("dialog", { name: "Paste the address" }),
+    ).not.toHaveTextContent(/of \d/);
   });
 });
 

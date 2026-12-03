@@ -8,7 +8,9 @@ import EnvironmentStatStrip from "./EnvironmentStatStrip";
 import ProviderIcon from "./icons/ProviderIcon";
 import { useAuraGreeting } from "./AuraChatButton";
 import ConfirmDeleteModal from "./modals/ConfirmDeleteModal";
+import GuideSetupPanel from "./onboarding/GuideSetupPanel";
 import { useCatalog } from "../contexts/CatalogContext";
+import { useOnboarding } from "../contexts/OnboardingContext";
 import { useToast } from "../contexts/ToastContext";
 import {
   SORTS,
@@ -88,9 +90,20 @@ const EnvironmentsPage = ({
 }) => {
   const toast = useToast();
   const catalog = useCatalog();
-  const busy = loading || catalog.status === "loading";
-  // Aura greets once the list shows its data, never over the skeleton.
-  useAuraGreeting(!busy);
+  const guide = useOnboarding();
+  const hasEnvironments = environments.length > 0;
+  // First run while the setup guide runs: its setup panel instead of the
+  // empty state. The guide reads its steps (preferences, credentials) a
+  // moment after the list: the skeleton stays until it is ready, so "No
+  // environments yet" never flashes before the panel. Without a guide (no
+  // provider) nothing waits.
+  const firstRun = !loading && !loadError && !hasEnvironments;
+  const guideWaits = Boolean(firstRun && guide && !guide.ready);
+  const setup = firstRun && Boolean(guide?.active);
+  const busy = loading || catalog.status === "loading" || guideWaits;
+  // Aura greets once the list shows its data, never over the skeleton, and
+  // not over the setup panel: one voice on a new user's first screen.
+  useAuraGreeting(!busy && !setup);
   const [query, setQuery] = useState("");
   // The provider and status filters are shareable and survive Back: they
   // live in ?provider= and ?status=.
@@ -99,7 +112,6 @@ const EnvironmentsPage = ({
   const status = params.get("status") ?? "all";
   const [sort, setSort] = useState(readSort);
   const [deleting, setDeleting] = useState(null);
-  const hasEnvironments = environments.length > 0;
 
   const setFilter = (key) => (value) =>
     setParams(
@@ -191,7 +203,8 @@ const EnvironmentsPage = ({
   return (
     <PageShell>
       <ListHeader
-        // First run: the empty state carries the one way forward.
+        // First run: the empty state, or the setup panel, carries the one
+        // way forward (the sidebar keeps its New environment).
         actions={hasEnvironments || loadError ? <NewEnvironmentButton /> : null}
       />
       {loadError ? (
@@ -201,9 +214,12 @@ const EnvironmentsPage = ({
           requestId={loadError.requestId}
           onRetry={onRetry}
         />
+      ) : setup ? (
+        // First run with the setup guide: where to start (its five steps).
+        <GuideSetupPanel />
       ) : !hasEnvironments ? (
-        // First run: the setup guide (its sidebar card) walks through what to
-        // have at hand, so the empty state carries only the way forward.
+        // First run without it (it is done or not running): the empty state
+        // carries only the way forward.
         <EmptyState
           icon={Layers}
           title="No environments yet"

@@ -20,14 +20,16 @@ import {
 import AppSidebar from "../../layout/AppSidebar";
 import AppTopBar from "../../layout/AppTopBar";
 import GetStartedPage from "../../GetStartedPage";
+import SettingsPage from "../../SettingsPage";
 import GuideHost from "../GuideHost";
 import GuideSidebarCard from "../GuideSidebarCard";
 
 // The setup guide (OP-283): its card in the sidebar, the host the shell
-// mounts once (spotlight, AWS dialog, deploy guide) and the Get started page
-// with every step's body. Main's GuideDock tests, on the new structure:
-// hovering a step's row explains it, clicking it shows the way (a dialog, or
-// the page and the highlight there), and the step bodies live on the page.
+// mounts once (spotlight, deploy guide) and the Get started page with every
+// step's body. Main's GuideDock tests, on the new structure: hovering a
+// step's row explains it, clicking it shows the way (the page and the
+// highlight there, or the deploy dialog; AWS is connected on Settings, Cloud
+// credentials), and the step bodies live on the page.
 
 const REPO = "git@github.com:acme/infra.git";
 const KEY = [{ id: "cred-1", provider: "aws" }];
@@ -70,8 +72,8 @@ function renderGuide({
   sidebarOpen = true,
 } = {}) {
   // The shell puts the card in its sidebar (SidebarProvider, which also gives
-  // every page its TooltipProvider), routes /get-started to its page and
-  // mounts GuideHost once; here the test does.
+  // every page its TooltipProvider), routes /get-started and Settings to
+  // their pages and mounts GuideHost once; here the test does.
   return render(
     <ThemeProvider>
       <ToastProvider>
@@ -80,6 +82,7 @@ function renderGuide({
             <SidebarProvider defaultOpen={sidebarOpen}>
               <Routes>
                 <Route path="/get-started" element={<GetStartedPage />} />
+                <Route path="/settings/:tab" element={<SettingsPage />} />
                 <Route path="*" element={page} />
               </Routes>
               <LocationProbe />
@@ -105,6 +108,9 @@ const TARGETS = [
   "wizard-next",
   "push-button",
   "edit-button",
+  "repo-open-github",
+  "repo-save",
+  "add-credentials",
 ];
 const topOf = (target) => 200 + TARGETS.indexOf(target) * 60;
 let layout;
@@ -132,10 +138,12 @@ afterEach(() => {
   layout?.mockRestore();
   layout = null;
 });
-// The ring hugs the element it marks, 2 px around it.
+// The ring hugs the element it marks, 4 px around it.
 const ring = () => document.querySelector('[data-slot="guide-ring"]');
 const ringsAt = (target) =>
-  expect(ring()).toHaveStyle({ top: `${topOf(target) - 2}px` });
+  expect(ring()).toHaveStyle({ top: `${topOf(target) - 4}px` });
+// The tour's layer under the ring that takes a click outside it.
+const catcher = () => document.querySelector('[data-slot="guide-catcher"]');
 
 // The wizard's fields the guide points at, as the page would have them.
 const WIZARD_FIELDS = (
@@ -197,8 +205,9 @@ describe("Setup guide", () => {
     expect(explained).toHaveTextContent("Connect your AWS account");
   });
 
-  it("opens the AWS dialog itself and follows its three parts", async () => {
+  it("connects AWS on Settings and follows the dialog's three parts", async () => {
     serve();
+    layOut();
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText: vi.fn().mockResolvedValue(undefined) },
       configurable: true,
@@ -206,11 +215,19 @@ describe("Setup guide", () => {
     renderGuide();
     const card = await findCard();
 
-    // The step's row is its Connect AWS.
+    // The step's row leads to Settings, Cloud credentials and shows its Add
+    // credentials, which opens the dialog.
     await clickStep("Connect your AWS account");
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      "/settings/cloud-credentials",
+    );
+    const highlight = await findHighlight("Click Add credentials");
+    fireEvent.click(screen.getByRole("button", { name: "Add credentials" }));
     expect(
       await screen.findByRole("dialog", { name: "Connect your AWS account" }),
     ).toBeInTheDocument();
+    // The highlight ends there: the dialog's own steps take over.
+    await waitFor(() => expect(highlight).not.toBeInTheDocument());
     // The dialog is modal: the card ticks behind it but is out of reach.
     expect(
       screen.queryByRole("region", { name: "Get started" }),
@@ -225,15 +242,35 @@ describe("Setup guide", () => {
     );
   });
 
-  // Every overlay returns focus to its opener: the dialog a row opened
-  // returns it to the step's row.
-  it("gives the focus back to the step's row when the AWS dialog closes", async () => {
+  // Every overlay returns focus to its opener: the highlight a row started
+  // returns it to the step's row, the dialog Add credentials opened to Add
+  // credentials.
+  it("gives the focus back to the row when the AWS highlight ends, and to Add credentials when its dialog closes", async () => {
     serve();
+    layOut();
     renderGuide();
     const row = await stepRow("Connect your AWS account");
 
     row.focus();
     fireEvent.click(row);
+    const highlight = await findHighlight("Click Add credentials");
+    await waitFor(() =>
+      expect(highlight).toContainElement(document.activeElement),
+    );
+    fireEvent.keyDown(document.activeElement, { key: "Escape" });
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(row).toHaveFocus();
+    // Still where AWS accounts live.
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      "/settings/cloud-credentials",
+    );
+
+    const add = screen.getByRole("button", { name: "Add credentials" });
+    add.focus();
+    fireEvent.click(add);
     const dialog = await screen.findByRole("dialog", {
       name: "Connect your AWS account",
     });
@@ -245,7 +282,7 @@ describe("Setup guide", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
-    await waitFor(() => expect(row).toHaveFocus());
+    await waitFor(() => expect(add).toHaveFocus());
   });
 
   it("ticks steps from real data and saves the deployment tick in the account", async () => {
@@ -303,7 +340,11 @@ describe("Setup guide", () => {
     });
     const card = await findCard();
 
+    // Connected on Settings, Cloud credentials, where the row leads.
     await clickStep("Connect your AWS account");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Add credentials" }),
+    );
     fireEvent.change(
       await screen.findByPlaceholderText(/^openprime:123456789012:AKIA/),
       {
@@ -392,6 +433,18 @@ describe("Setup guide", () => {
       "Repository ready. Next step: Describe your environment.",
     );
     expect(saved).toEqual([{ onboarding: { repoUrl: REPO } }]);
+  });
+
+  it("puts the cursor in the address field when the user comes back from GitHub", async () => {
+    serve({ credentials: KEY });
+    renderGuide({ path: "/get-started" });
+    const step = await pageStep("Create an empty repository on GitHub");
+    const field = within(step).getByLabelText(
+      /Created it\? Paste the address from your browser/,
+    );
+
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(field).toHaveFocus());
   });
 
   // Collapsed there are no steps below: the card says nothing, the tick is
@@ -780,7 +833,7 @@ describe("Setup guide: hover explains, click shows the way", () => {
     expect(await screen.findByText("Step 2 of 5")).toBeInTheDocument();
   });
 
-  it("takes step 2 to its address field on the Get started page", async () => {
+  it("takes step 2 through Open GitHub, its address field and Continue on the Get started page", async () => {
     serve({ credentials: KEY });
     layOut();
     renderGuide();
@@ -794,23 +847,44 @@ describe("Setup guide: hover explains, click shows the way", () => {
         name: /Create an empty repository on GitHub/,
       }),
     ).toHaveAttribute("aria-expanded", "true");
-    const highlight = await findHighlight(
-      "Create an empty repository on GitHub",
-    );
-    expect(highlight).toHaveTextContent(
-      "Your infrastructure code will live there.",
-    );
-    expect(highlight).toHaveTextContent(/Already have one\? Paste its address/);
-    expect(
-      within(highlight).getByRole("link", { name: /Open GitHub/ }),
-    ).toHaveAttribute("href", "https://github.com/new");
+    const highlight = await findHighlight("Create the repository on GitHub");
+    expect(highlight).toHaveTextContent("Click Open GitHub.");
+    expect(highlight).toHaveTextContent("1 of 3");
+    const github = within(step).getByRole("link", { name: /Open GitHub/ });
+    expect(github).toHaveAttribute("href", "https://github.com/new");
+    expect(github).toHaveAttribute("data-guide", "repo-open-github");
+    ringsAt("repo-open-github");
+    // The ringed Open GitHub is the action: no second one in the card.
+    expect(within(highlight).queryByRole("link")).not.toBeInTheDocument();
+    expect(highlight).toContainElement(document.activeElement);
+
+    const next = within(highlight).getByRole("button", { name: "Next" });
+    fireEvent.click(next);
+    expect(await findHighlight("Paste its address")).toBe(highlight);
+    expect(highlight).toHaveTextContent("2 of 3");
     expect(
       within(step).getByLabelText(
         /Created it\? Paste the address from your browser/,
       ),
     ).toHaveAttribute("data-guide", "repo-address");
     ringsAt("repo-address");
-    expect(highlight).toContainElement(document.activeElement);
+
+    fireEvent.click(next);
+    expect(await findHighlight("Save it")).toBe(highlight);
+    expect(highlight).toHaveTextContent(
+      "Click Continue. The wizard fills this address in for you in step 3.",
+    );
+    expect(highlight).toHaveTextContent("3 of 3");
+    expect(
+      within(step).getByRole("button", { name: "Continue" }),
+    ).toHaveAttribute("data-guide", "repo-save");
+    ringsAt("repo-save");
+    expect(next).toHaveTextContent("Got it");
+
+    fireEvent.click(next);
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
   });
 
   it("takes step 3 to the wizard and rings its current point", async () => {
@@ -905,7 +979,7 @@ describe("Setup guide: hover explains, click shows the way", () => {
     ringsAt("push-button");
   });
 
-  it("opens the dialogs of steps 1 and 5 without a highlight", async () => {
+  it("takes step 1 to Settings without its dialog, and opens step 5's dialog without a highlight", async () => {
     const pushed = [
       {
         id: "env-1",
@@ -914,14 +988,17 @@ describe("Setup guide: hover explains, click shows the way", () => {
       },
     ];
     serve();
+    layOut();
     const { unmount } = renderGuide({ environments: pushed });
 
     await clickStep("Connect your AWS account");
-    const aws = await screen.findByRole("dialog", {
-      name: "Connect your AWS account",
-    });
+    const aws = await findHighlight("Click Add credentials");
+    // Only the highlight: the user opens the dialog with Add credentials.
     expect(screen.getAllByRole("dialog")).toEqual([aws]);
-    expect(screen.getByTestId("location")).toHaveTextContent("/environments");
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      "/settings/cloud-credentials",
+    );
+    ringsAt("add-credentials");
     unmount();
 
     serve({ credentials: KEY });
@@ -983,6 +1060,349 @@ describe("Setup guide: hover explains, click shows the way", () => {
     // Back to the passive ring on the current point (the card is in view).
     ringsAt("wizard-name");
     expect(row).toHaveFocus();
+  });
+
+  // The guide is done in order (GETSTARTED.md 2 and 3): a step after the
+  // current one opens on the Get started page, where it says why it waits.
+  it("opens a step that waits for the current one on the Get started page, without a highlight", async () => {
+    serve();
+    renderGuide();
+
+    for (const title of [
+      "Describe your environment",
+      "Send the code to your repository",
+      "Start the deployment",
+    ]) {
+      await clickStep(title);
+      expect(screen.getByTestId("location")).toHaveTextContent("/get-started");
+      const step = await pageStep(title);
+      await waitFor(() =>
+        expect(
+          within(step).getByRole("button", { name: new RegExp(title) }),
+        ).toHaveAttribute("aria-expanded", "true"),
+      );
+    }
+    // No highlight, no wizard, no deploy guide.
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  // The guide is done in order: a step after the current one shows a lock
+  // and a muted title, and says which step comes first.
+  it("locks the steps after the current one and says which comes first", async () => {
+    serve({ credentials: KEY });
+    renderGuide();
+    const card = await findCard();
+    const hint = "Do step 2 first: Create an empty repository on GitHub.";
+
+    const locked = await stepRow("Describe your environment");
+    expect(locked.querySelector('[data-slot="step-locked"]')).not.toBeNull();
+    // The lock is not part of its name.
+    expect(locked).toHaveAccessibleName("Describe your environment");
+    const title = within(locked).getByText("Describe your environment");
+    expect(title).toHaveClass("text-sidebar-foreground/70");
+    expect(title).not.toHaveClass("line-through");
+    // Its description ends with the hint, for screen readers without the card.
+    expect(locked).toHaveAccessibleDescription(
+      `Pick what you need, for example a Kubernetes cluster and a database. The guide shows what matters in each part of the form. ${hint}`,
+    );
+    fireEvent.pointerOver(locked);
+    const explained = (await screen.findByText("Step 3 of 5")).closest(
+      '[data-slot="hover-card-content"]',
+    );
+    expect(explained.lastElementChild).toHaveTextContent(hint);
+
+    // The current step's marker is the one in the primary; it has no lock.
+    const current = currentRow(card);
+    expect(current.querySelector('[data-slot="step-locked"]')).toBeNull();
+    expect(current.querySelector("svg")).toHaveClass("text-primary");
+    expect(current).not.toHaveAccessibleDescription(/first:/);
+    // A done step is neither.
+    const done = await stepRow("Connect your AWS account");
+    expect(done.querySelector('[data-slot="step-locked"]')).toBeNull();
+    expect(done).not.toHaveAccessibleDescription(/first:/);
+  });
+
+  // GETSTARTED.md 6: the badge was grey on grey in dark mode.
+  it("gives the explanation's step badge foreground text on an outline", async () => {
+    serve();
+    renderGuide();
+    fireEvent.pointerOver(await stepRow("Connect your AWS account"));
+    const badge = await screen.findByText("Step 1 of 5");
+    expect(badge).toHaveAttribute("data-variant", "outline");
+    expect(badge).toHaveClass("border-border", "text-foreground");
+    expect(badge).not.toHaveClass("bg-muted", "text-muted-foreground");
+  });
+
+  // What counts as done does not change: a repository saved before AWS
+  // stays done and opens as done, and step 1 is still the current one.
+  it("keeps a step done early as done", async () => {
+    serve({ onboarding: { repoUrl: REPO } });
+    renderGuide();
+    const card = await findCard();
+    expect(currentRow(card)).toHaveTextContent("Connect your AWS account");
+
+    await clickStep("Create an empty repository on GitHub");
+    expect(screen.getByTestId("location")).toHaveTextContent("/get-started");
+    expect(
+      await pageStep("Create an empty repository on GitHub"),
+    ).toHaveTextContent("Repository ready.");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  // Langdock's overlay: the rest of the app is dimmed, a click on it ends
+  // the highlight and leaves the user where they are.
+  it("dims Settings around Add credentials and ends on a click outside", async () => {
+    serve();
+    layOut();
+    renderGuide();
+
+    await clickStep("Connect your AWS account");
+    const highlight = await findHighlight("Click Add credentials");
+    expect(highlight).toHaveTextContent(
+      "Your AWS accounts stay here, in Settings, Cloud credentials.",
+    );
+    // One point: no "1 of 1".
+    expect(highlight).not.toHaveTextContent(/\d of \d/);
+    ringsAt("add-credentials");
+    expect(ring()).toHaveClass("guide-dim");
+    // The hole is the ring's box: Add credentials stays clickable.
+    const top = topOf("add-credentials");
+    expect(catcher().style.clipPath).toContain(
+      `396px ${top - 4}px, 396px ${top + 44}px, 604px ${top + 44}px, 604px ${top - 4}px`,
+    );
+
+    fireEvent.pointerDown(catcher(), { pointerType: "mouse" });
+    fireEvent.click(catcher());
+    await waitFor(() => expect(highlight).not.toBeInTheDocument());
+    expect(catcher()).toBeNull();
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      "/settings/cloud-credentials",
+    );
+    expect(
+      screen.queryByRole("dialog", { name: "Connect your AWS account" }),
+    ).not.toBeInTheDocument();
+  });
+
+  // Opening GitHub and pasting tick their points; the card stays on the
+  // point it shows until Next, and a new tour starts after what is done.
+  it("ticks the repository points as they are done, without moving on by itself", async () => {
+    serve({ credentials: KEY });
+    layOut();
+    renderGuide();
+
+    const row = await clickStep("Create an empty repository on GitHub");
+    const highlight = await findHighlight("Create the repository on GitHub");
+    const step = await pageStep("Create an empty repository on GitHub");
+    fireEvent.click(within(step).getByRole("link", { name: /Open GitHub/ }));
+    expect(
+      await within(highlight).findByRole("img", { name: "Done" }),
+    ).toBeVisible();
+    expect(highlight).toHaveAccessibleName("Create the repository on GitHub");
+    // Back from GitHub: the card keeps the focus (the address field does not
+    // take it while the highlight shows), so the highlight stays.
+    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(highlight).toBeInTheDocument();
+    expect(highlight).toContainElement(document.activeElement);
+
+    fireEvent.click(within(highlight).getByRole("button", { name: "Next" }));
+    expect(await findHighlight("Paste its address")).toBe(highlight);
+    expect(within(highlight).queryByRole("img", { name: "Done" })).toBeNull();
+    fireEvent.change(
+      within(step).getByLabelText(
+        /Created it\? Paste the address from your browser/,
+      ),
+      { target: { value: "https://github.com/acme/infra" } },
+    );
+    expect(
+      await within(highlight).findByRole("img", { name: "Done" }),
+    ).toBeVisible();
+    expect(highlight).toHaveAccessibleName("Paste its address");
+
+    // Started again, the tour skips what is done.
+    fireEvent.click(within(highlight).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(highlight).not.toBeInTheDocument());
+    fireEvent.click(row);
+    const again = await findHighlight("Save it");
+    expect(again).toHaveTextContent("3 of 3");
+    ringsAt("repo-save");
+  });
+
+  // Once a point is done, the user's next click (Continue, the next field)
+  // must do what it says: the dim and its layer go, the ring and the card
+  // stay, and that click ends the highlight on its way.
+  it("lifts the dim once a point is done, so Continue saves on the first click", async () => {
+    serve({ credentials: KEY });
+    layOut();
+    renderGuide();
+
+    await clickStep("Create an empty repository on GitHub");
+    const highlight = await findHighlight("Create the repository on GitHub");
+    fireEvent.click(within(highlight).getByRole("button", { name: "Next" }));
+    expect(await findHighlight("Paste its address")).toBe(highlight);
+    expect(catcher()).not.toBeNull();
+    expect(ring()).toHaveClass("guide-dim");
+
+    const step = await pageStep("Create an empty repository on GitHub");
+    fireEvent.change(
+      within(step).getByLabelText(
+        /Created it\? Paste the address from your browser/,
+      ),
+      { target: { value: "https://github.com/acme/infra" } },
+    );
+    expect(
+      await within(highlight).findByRole("img", { name: "Done" }),
+    ).toBeVisible();
+    expect(catcher()).toBeNull();
+    expect(ring()).not.toHaveClass("guide-dim");
+    ringsAt("repo-address");
+
+    const save = within(step).getByRole("button", { name: "Continue" });
+    fireEvent.pointerDown(save, { pointerType: "mouse" });
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(saved).toEqual([{ onboarding: { repoUrl: REPO } }]),
+    );
+    expect(highlight).not.toBeInTheDocument();
+  });
+
+  // A keyboard user reaches the ringed element from the card: Tab from its
+  // last control goes there and the highlight stays; Shift+Tab comes back.
+  it("lets the keyboard go from the card to Add credentials and back", async () => {
+    serve();
+    layOut();
+    renderGuide();
+
+    await clickStep("Connect your AWS account");
+    const highlight = await findHighlight("Click Add credentials");
+    await waitFor(() =>
+      expect(highlight).toContainElement(document.activeElement),
+    );
+    const close = within(highlight).getByRole("button", { name: "Close" });
+    const add = screen.getByRole("button", { name: "Add credentials" });
+
+    fireEvent.keyDown(close, { key: "Tab" });
+    expect(add).toHaveFocus();
+    expect(highlight).toBeInTheDocument();
+
+    fireEvent.keyDown(add, { key: "Tab", shiftKey: true });
+    expect(close).toHaveFocus();
+    expect(highlight).toBeInTheDocument();
+    // Below md, Close has a 44 px hit area around its small X (icon-xs).
+    expect(close).toHaveClass("max-md:before:size-11");
+  });
+
+  // The row that started it went away with its page: Escape leaves the
+  // focus on the element the card pointed at, not on the page's landmark.
+  it("gives the focus to Add credentials when the highlight's origin is gone", async () => {
+    serve();
+    layOut();
+    renderGuide({ path: "/get-started" });
+
+    fireEvent.click(
+      within(await pageStep("Connect your AWS account")).getByRole("button", {
+        name: "Connect AWS",
+      }),
+    );
+    const highlight = await findHighlight("Click Add credentials");
+    await waitFor(() =>
+      expect(highlight).toContainElement(document.activeElement),
+    );
+    fireEvent.keyDown(document.activeElement, { key: "Escape" });
+
+    await waitFor(() => expect(highlight).not.toBeInTheDocument());
+    expect(
+      screen.getByRole("button", { name: "Add credentials" }),
+    ).toHaveFocus();
+  });
+
+  // Step 1 ends on Settings, where the empty state's Add credentials makes
+  // way for the list's: the focus goes there, and the page says what comes
+  // next (the sidebar card is not on screen on a phone).
+  it("after the first AWS account, keeps the focus on Add credentials and says what is next", async () => {
+    const credentials = [];
+    serve();
+    server.use(
+      http.get("*/cloud-credentials", () => HttpResponse.json({ credentials })),
+      http.post("*/cloud-credentials", async ({ request }) => {
+        const body = await request.json();
+        credentials.push({ id: "cred-1", name: body.name, provider: "aws" });
+        return HttpResponse.json(credentials[0], { status: 201 });
+      }),
+    );
+    layOut();
+    renderGuide();
+
+    await clickStep("Connect your AWS account");
+    await findHighlight("Click Add credentials");
+    const add = screen.getByRole("button", { name: "Add credentials" });
+    add.focus();
+    fireEvent.click(add);
+    fireEvent.change(
+      await screen.findByPlaceholderText(/^openprime:123456789012:AKIA/),
+      {
+        target: {
+          value:
+            "openprime:123456789012:AKIAIOSFODNN7EXAMPLE:wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+        },
+      },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Connect your AWS account" }),
+      ).not.toBeInTheDocument(),
+    );
+    const header = screen.getByRole("button", { name: "Add credentials" });
+    expect(header).not.toBe(add);
+    await waitFor(() => expect(header).toHaveFocus());
+
+    const next = (
+      await screen.findByText(
+        "AWS account connected. Next: step 2, Create an empty repository on GitHub.",
+      )
+    ).closest('[data-slot="callout"]');
+    const go = within(next).getByRole("button", { name: "Continue setup" });
+    expect(go).toHaveAttribute("data-variant", "secondary");
+    fireEvent.click(go);
+    expect(screen.getByTestId("location")).toHaveTextContent("/get-started");
+    expect(
+      await findHighlight("Create the repository on GitHub"),
+    ).toBeInTheDocument();
+  });
+
+  // The explanation also teaches the place: where the current step is
+  // done, where a done step is now. Seen only: the row's description stays.
+  it("says in the explanation where a step is done, and where a done one is now", async () => {
+    serve({ credentials: KEY, onboarding: { repoUrl: REPO } });
+    renderGuide();
+
+    const explain = async (title, number) => {
+      fireEvent.pointerOver(await stepRow(title));
+      const card = (await screen.findByText(`Step ${number} of 5`)).closest(
+        '[data-slot="hover-card-content"]',
+      );
+      fireEvent.pointerOut(await stepRow(title));
+      return card;
+    };
+    const current = await explain("Describe your environment", 3);
+    expect(current.lastElementChild).toHaveTextContent(
+      "In Environments, New environment",
+    );
+    await waitFor(() => expect(current).not.toBeInTheDocument());
+
+    const aws = await explain("Connect your AWS account", 1);
+    expect(aws.lastElementChild).toHaveTextContent(
+      "You find it in Settings, Cloud credentials.",
+    );
+    await waitFor(() => expect(aws).not.toBeInTheDocument());
+
+    const repo = await explain("Create an empty repository on GitHub", 2);
+    expect(repo.lastElementChild).toHaveTextContent(`Saved address: ${REPO}`);
+    expect(
+      await stepRow("Create an empty repository on GitHub"),
+    ).not.toHaveAccessibleDescription(/Saved address/);
   });
 
   it("ends on Close and on a click elsewhere", async () => {
@@ -1156,18 +1576,42 @@ describe("Setup guide in the shell", () => {
     fireEvent.pointerOver(row);
     expect(await screen.findByText("Step 3 of 5")).toBeInTheDocument();
 
+    // Step 2 is the current one: step 3 waits for it, so its row opens the
+    // Get started page on it.
     fireEvent.click(row);
     await waitFor(() => expect(popover).not.toBeInTheDocument());
-    expect(screen.getByTestId("location")).toHaveTextContent(
-      "/environments/create",
-    );
+    expect(screen.getByTestId("location")).toHaveTextContent("/get-started");
     // The focus waits on the entry the popover came from.
     expect(entry).toHaveFocus();
   });
 
+  it("locks the waiting steps in the top bar's list too", async () => {
+    serve();
+    renderShell({ sidebarOpen: false });
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Get started, 0 of 5 done" }),
+    );
+    const popover = await screen.findByRole("dialog", { name: "Get started" });
+    const rows = within(popover)
+      .getAllByRole("listitem")
+      .map((item) => within(item).getByRole("button"));
+    expect(
+      rows.map((row) =>
+        Boolean(row.querySelector('[data-slot="step-locked"]')),
+      ),
+    ).toEqual([false, true, true, true, true]);
+    expect(within(rows[4]).getByText("Start the deployment")).toHaveClass(
+      "text-muted-foreground",
+    );
+    expect(rows[4]).toHaveAccessibleDescription(
+      /Do step 1 first: Connect your AWS account\.$/,
+    );
+  });
+
   // Below md the card is in a sheet that closes when a row is tapped: the
-  // dialog the row opened gives the focus to the top bar's entry, not to the
-  // row that went away with the sheet.
+  // highlight the row started gives the focus to the top bar's entry, not to
+  // the row that went away with the sheet.
   describe("on a phone", () => {
     const desktopWidth = window.innerWidth;
     beforeEach(() => {
@@ -1177,7 +1621,7 @@ describe("Setup guide in the shell", () => {
       window.innerWidth = desktopWidth;
     });
 
-    it("gives the focus to the top bar's entry when the AWS dialog closes", async () => {
+    it("gives the focus to the top bar's entry when the AWS highlight ends", async () => {
       serve();
       renderShell({ sidebarOpen: true });
       const entry = await screen.findByRole("button", {
@@ -1191,14 +1635,18 @@ describe("Setup guide in the shell", () => {
       row.focus();
       fireEvent.click(row);
 
-      const aws = await screen.findByRole("dialog", {
-        name: "Connect your AWS account",
+      // No Settings page here: the card says what to click without a ring.
+      const aws = await findHighlight("Click Add credentials", {
+        timeout: 3000,
       });
+      expect(screen.getByTestId("location")).toHaveTextContent(
+        "/settings/cloud-credentials",
+      );
       await waitFor(() => expect(row).not.toBeInTheDocument());
       fireEvent.keyDown(aws, { key: "Escape" });
       await waitFor(() =>
         expect(
-          screen.queryByRole("dialog", { name: "Connect your AWS account" }),
+          screen.queryByRole("dialog", { name: "Click Add credentials" }),
         ).toBeNull(),
       );
       await waitFor(() => expect(entry).toHaveFocus());

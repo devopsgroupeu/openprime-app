@@ -209,6 +209,25 @@ describe.each(Object.entries(themes))("%s theme tokens", (theme, t) => {
     }
   });
 
+  // The current step's marker (StepIcon, text-primary) and the lock and
+  // dashed markers (text-muted-foreground) are marks: 3:1 on the sidebar
+  // card, its row highlight, the popover and its highlight, the Get started
+  // page's open row and the Environments setup panel's current row.
+  it("guide step markers stay visible on every surface they sit on", () => {
+    for (const surface of [
+      t.card,
+      t["sidebar-accent"],
+      t.popover,
+      t.accent,
+      over(t.muted, t.card, 0.3),
+    ]) {
+      expect(contrast(t.primary, surface)).toBeGreaterThanOrEqual(NON_TEXT);
+      expect(contrast(t["muted-foreground"], surface)).toBeGreaterThanOrEqual(
+        NON_TEXT,
+      );
+    }
+  });
+
   it("sidebar is a neutral grey one step off the page", () => {
     const rgb = need(t.sidebar);
     expect(Math.max(...rgb) - Math.min(...rgb)).toBeLessThan(0.02);

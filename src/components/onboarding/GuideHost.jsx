@@ -3,12 +3,10 @@ import { useLocation } from "react-router";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useOnboarding } from "../../contexts/OnboardingContext";
 import { useToast } from "../../contexts/ToastContext";
-import authService from "../../services/authService";
-import CloudCredentialModal from "../modals/CloudCredentialModal";
 import DeployGuideDialog from "./DeployGuideDialog";
-import GuideSpotlight from "./GuideSpotlight";
+import GuideSpotlight, { guideControl } from "./GuideSpotlight";
 import { STEPS, STEP_ORDER, repoUrlOf, whereHint } from "./guideSteps";
-import { REPO_TARGET, useGuidePoints } from "./useGuidePoints";
+import { useGuidePoints } from "./useGuidePoints";
 
 // How long a click on a step may take to reach a page that has its points
 // (the wizard loading its draft) before the highlight gives up.
@@ -16,10 +14,11 @@ const GIVE_UP = 5000;
 
 /**
  * The setup guide's parts that exist once per screen, mounted in the shell
- * (AppLayout) while the guide runs: the spotlight on the current point, the
- * AWS connect dialog of "Connect AWS" and the deploy guide of "Show me how".
- * The sidebar card, the top bar entry and the Get started page open them
- * through the onboarding context. It also notices a step ticking: the card
+ * (AppLayout) while the guide runs: the spotlight on the current point and
+ * the deploy guide of "Open the deployment guide". The sidebar card, the top bar entry and
+ * the Get started page open them through the onboarding context (Connect AWS
+ * leads to Settings, whose own dialog connects the account, see
+ * useGuideTour). It also notices a step ticking: the card
  * says so for a moment (justDone), announced from here on every screen (the
  * card is not on screen while collapsed or below md), and the last one ends
  * the guide with a toast. Renders nothing without an OnboardingProvider.
@@ -59,6 +58,17 @@ const GuideHost = () => {
   const first =
     tourPoints?.find((item) => !item.done) ?? tourPoints?.[0] ?? null;
   const lost = Boolean(shownLabel && !shown);
+  const shownTarget = shown?.target ?? null;
+
+  // Escape, Close and Got it give the focus back to where the highlight
+  // started; when that went away with its page (the setup panel, a row of
+  // the Get started page), to the ringed element if it is on screen (Add
+  // credentials), so the keyboard is where the card pointed, else #main.
+  const close = useCallback(
+    (refocus) =>
+      endShowing?.(refocus, refocus ? guideControl(shownTarget) : null),
+    [endShowing, shownTarget],
+  );
 
   // Start on the step's current point once the page a click leads to is on
   // screen and has the step's points (the wizard may load its draft first).
@@ -114,20 +124,6 @@ const GuideHost = () => {
 
   if (!guide?.active) return null;
 
-  const saveAwsCredential = async (credentialData) => {
-    try {
-      await authService.post("/cloud-credentials", credentialData);
-      guide.rememberAwsKey(credentialData.credentials);
-      guide.closeConnectAws();
-      guide.refresh();
-      toast.success("AWS account connected");
-    } catch (error) {
-      const message =
-        error.data?.error || error.message || "Could not connect AWS";
-      toast.error(message, { title: "AWS connection failed", duration: 7000 });
-    }
-  };
-
   // What Next does: the following point not done yet, when it is on this
   // page. A point in another part of the wizard cannot be ringed: the card
   // says where it is (main's whereHint) and ends there with Got it.
@@ -144,18 +140,22 @@ const GuideHost = () => {
     (shown?.done && hintFor(next)) ||
     shown?.text;
 
-  // A point with a page to open has it in the card: GitHub's new repository
-  // page for step 2, the repository's deploy keys page in the wizard.
+  // A point with a page to open has it in the card: the repository's deploy
+  // keys page in the wizard. Step 2's tour rings Open GitHub itself, so its
+  // card has no second one.
   const action = shown?.link
-    ? shown.target === REPO_TARGET
-      ? { href: shown.link.href, label: shown.link.label }
-      : {
-          href: shown.link.href,
-          title: shown.link.label,
-          label: shown.done ? "Open again" : "Open deploy keys",
-          onClick: markDeployKeysOpened,
-        }
+    ? {
+        href: shown.link.href,
+        title: shown.link.label,
+        label: shown.done ? "Open again" : "Open deploy keys",
+        onClick: markDeployKeysOpened,
+      }
     : null;
+  // "2 of 3" in a tour of more than one point.
+  const progress =
+    index >= 0 && tourPoints.length > 1
+      ? { at: index + 1, of: tourPoints.length }
+      : null;
 
   return (
     <>
@@ -175,19 +175,13 @@ const GuideHost = () => {
         text={text}
         note={shown?.note}
         done={Boolean(shown?.done)}
+        placement={shown?.placement}
         action={action}
+        progress={progress}
         nextLabel={nextHere ? "Next" : "Got it"}
-        onNext={() => (nextHere ? setShownPoint(next.label) : endShowing(true))}
-        onClose={endShowing}
+        onNext={() => (nextHere ? setShownPoint(next.label) : close(true))}
+        onClose={close}
         onFound={guide.setTargetFound}
-      />
-
-      <CloudCredentialModal
-        provider="aws"
-        isOpen={guide.connectingAws}
-        onClose={guide.closeConnectAws}
-        onSave={saveAwsCredential}
-        onCloseAutoFocus={guide.returnDialogFocus}
       />
 
       <DeployGuideDialog

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { useNavigate } from "react-router";
-import { Check, CircleCheck, ExternalLink } from "lucide-react";
+import { Link } from "react-router";
+import { Check, CircleCheck, ExternalLink, Lock, MapPin } from "lucide-react";
 import { Callout } from "@/components/shared/callout";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
@@ -8,8 +8,17 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useOnboarding } from "../../contexts/OnboardingContext";
 import { normalizeRepoAddress } from "../../utils/repoAddress";
-import { GITHUB_NEW_REPO_URL, STEPS, STEP_ORDER } from "./guideSteps";
-import { REPO_TARGET, WIZARD_CREATE, useGuidePoints } from "./useGuidePoints";
+import {
+  GITHUB_NEW_REPO_URL,
+  STEPS,
+  STEP_ORDER,
+  blockedBy,
+  lockedHint,
+  stepPreview,
+  stepStatus,
+} from "./guideSteps";
+import { REPO_TARGET, useGuidePoints } from "./useGuidePoints";
+import { useGuideTour } from "./useGuideTour";
 
 // The inline link of the wizard (SshKeyTabs, BasicConfigStep).
 const INLINE_LINK =
@@ -19,17 +28,32 @@ const INLINE_LINK =
 // the step asks for the one thing the user needs next anyway: its address.
 // Pasting it is "done", and the wizard fills it in later. The ids are per
 // instance, so the form can show twice without sharing a label or an error;
-// the highlight rings the field by its data-guide (one on screen: the Get
-// started page's).
+// the highlight rings the field and Continue by their data-guide (one on
+// screen: the Get started page's). Whether the field has an address goes to
+// the guide, which ticks the tour's "Paste its address" with it. Continue is
+// secondary: the row's one primary is "Show me how".
 const RepoAddressForm = ({ onSave }) => {
   const id = `guide-repo-address-${useId()}`;
   const [value, setValue] = useState("");
   const [invalid, setInvalid] = useState(false);
   const input = useRef(null);
+  const guide = useOnboarding();
+  const setRepoProgress = guide?.setRepoProgress;
+  const showing = Boolean(guide?.showing);
+  const filled = Boolean(value.trim());
+
+  useEffect(() => {
+    if (!filled || !setRepoProgress) return undefined;
+    setRepoProgress((progress) => ({ ...progress, address: true }));
+    return () =>
+      setRepoProgress((progress) => ({ ...progress, address: false }));
+  }, [filled, setRepoProgress]);
 
   // Back from GitHub in another tab: the cursor is already where the address
-  // goes.
+  // goes. Not while the highlight shows: its card keeps the focus (taking it
+  // away would end it), and its Next leads here.
   useEffect(() => {
+    if (showing) return undefined;
     const onVisible = () => {
       if (document.visibilityState === "visible" && !input.current?.value) {
         input.current?.focus();
@@ -37,7 +61,7 @@ const RepoAddressForm = ({ onSave }) => {
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, []);
+  }, [showing]);
 
   const submit = (event) => {
     event.preventDefault();
@@ -75,43 +99,82 @@ const RepoAddressForm = ({ onSave }) => {
           </FieldError>
         )}
       </Field>
-      <Button type="submit" disabled={!value.trim()}>
+      <Button
+        type="submit"
+        variant="secondary"
+        disabled={!filled}
+        data-guide="repo-save"
+      >
         Continue
       </Button>
     </form>
   );
 };
 
+// One muted line with a small icon: where a step is done, or where it is
+// once done. A link when OpenPrime has a page for it.
+const PlaceLine = ({ text, to, children }) => (
+  <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+    <MapPin className="mt-px size-3.5 shrink-0" aria-hidden />
+    <span className="min-w-0">
+      {to ? (
+        <Link to={to} className={INLINE_LINK}>
+          {text}
+        </Link>
+      ) : (
+        text
+      )}
+      {children}
+    </span>
+  </p>
+);
+
 /**
  * What to do for one step of the setup guide, on the Get started page (the
  * sidebar card and the top bar explain a step and show the way to it, see
- * GuideStepList). In main's order: the step's
- * description (in the wizard, which part the user is in), then for the
- * current step its points on this page with live ticks and "Show me where",
- * the deploy keys lines, the wizard's "go back" hint and the actions (one
- * primary per step, its forward action), then the step's note. A done step
- * shows its doneText; an upcoming step only says what it is about.
+ * GuideStepList). The current step: its description and note, where it is
+ * done (`where`, Settings linked for AWS), "What you will do" there
+ * (`stepPreview`, the labels of the points ahead; on a page that hosts the
+ * step, its points with live ticks and "Show me where", the deploy keys
+ * lines and the wizard's "go back" hint instead), then the row's one primary
+ * button (`action`),
+ * which runs the same click as the step's row (useGuideTour), and step 2's
+ * form under it. A done step shows its doneText and where it is now
+ * (`found`); a locked step (after the current one) its description and note
+ * and a callout "Do step N first" with "Go to step N", the current step's
+ * click (secondary: the current step's row, open on the same page, has the
+ * primary).
  *
- * `onAction` runs before anything that takes the user elsewhere (a dialog,
- * another page, "Show me where", the saved repository address), so the
- * container can put the focus on its row first.
+ * `onAction` runs before anything that takes the user elsewhere (a tour,
+ * another page, a dialog, the saved repository address) and may return the
+ * element the focus comes back to; the page puts the focus on its row and
+ * returns it.
  *
- * The dialogs and the spotlight are mounted once in the shell (GuideHost) and
- * opened through the onboarding context.
+ * The deploy dialog and the spotlight are mounted once in the shell
+ * (GuideHost) and opened through the onboarding context.
  */
 export default function GuideStepBody({ step, onAction }) {
   const guide = useOnboarding();
-  const navigate = useNavigate();
+  const tour = useGuideTour();
+  const id = useId();
   const { onWizard, detailEnv, points, point, doneItems, hint, description } =
     useGuidePoints();
-  const index = STEP_ORDER.indexOf(step);
-  if (!guide?.ready || index < 0) return null;
+  if (!guide?.ready || !STEP_ORDER.includes(step)) return null;
 
-  const done = guide.steps[index].done;
-  const isCurrent = step === guide.current;
-  const { note } = STEPS[step];
+  const status = stepStatus(guide.steps, step);
+  const { note, where, found, action: actionLabel } = STEPS[step];
+  // The row's click, from here: the focus comes back to the row (or this
+  // button) when the highlight or the dialog it starts ends.
+  const run = (id) => (event) => tour(id, onAction?.() ?? event.currentTarget);
 
-  if (done) {
+  if (status === "done") {
+    // Where it is now: Settings, Environments, the pushed environment's
+    // page; for the repository the address the wizard fills in.
+    const pushed =
+      step === "push"
+        ? guide.environments.find((env) => env.last_push_status === "succeeded")
+        : null;
+    const address = step === "repo" ? guide.repoUrl : "";
     return (
       <div className="flex flex-col gap-2.5 text-sm">
         <p className="text-muted-foreground">{STEPS[step].description}</p>
@@ -119,73 +182,93 @@ export default function GuideStepBody({ step, onAction }) {
           <CircleCheck className="size-4 shrink-0 text-primary" aria-hidden />
           {STEPS[step].doneText}
         </p>
+        {step !== "repo" || address ? (
+          <PlaceLine
+            text={found.text}
+            to={found.to ?? (pushed ? `/environments/${pushed.id}` : null)}
+          >
+            {address ? (
+              <>
+                {" "}
+                <span className="font-mono text-foreground wrap-anywhere">
+                  {address}
+                </span>
+              </>
+            ) : null}
+          </PlaceLine>
+        ) : null}
       </div>
     );
   }
 
-  if (!isCurrent) {
+  if (status === "locked") {
+    const first = blockedBy(guide.steps);
     return (
-      <div className="flex flex-col gap-2.5 text-sm text-muted-foreground">
-        <p>{STEPS[step].description}</p>
-        {note ? <p className="text-xs">{note}</p> : null}
+      <div className="flex flex-col gap-2.5 text-sm">
+        <p className="text-muted-foreground">{STEPS[step].description}</p>
+        {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
+        <Callout
+          variant="neutral"
+          icon={Lock}
+          action={
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={run(first.id)}
+            >
+              Go to step {first.number}
+            </Button>
+          }
+        >
+          {lockedHint(guide.steps)}
+        </Callout>
       </div>
     );
   }
 
-  const leave = (go) => () => {
-    onAction?.();
-    go();
-  };
   // The guide cannot see GitHub; opening the deploy keys page counts as done.
   const markDeployKeysOpened = () =>
     guide.setWizard((prev) => prev && { ...prev, deployKeysOpened: true });
 
-  // One primary per step: its forward action. Step 2's is the form's
-  // Continue, so Open GitHub is secondary there.
+  // One primary per row, named after the action: the row's click. Step 2's
+  // Open GitHub (the tour's first point) is secondary next to it, and its
+  // form follows with a secondary Continue. Not on a page that already
+  // hosts the step (the wizard, the environment's page).
+  const primary = (
+    <Button type="button" onClick={run(step)}>
+      {actionLabel}
+    </Button>
+  );
   const actions = {
-    aws: !guide.awsProgress && (
-      <Button type="button" onClick={leave(guide.connectAws)}>
-        Connect AWS
-      </Button>
-    ),
+    aws: !guide.awsProgress && primary,
     repo: (
       <>
+        {primary}
         <Button asChild variant="secondary">
           <a
             href={GITHUB_NEW_REPO_URL}
             target="_blank"
             rel="noopener noreferrer"
+            data-guide="repo-open-github"
+            onClick={() =>
+              guide.setRepoProgress((progress) => ({
+                ...progress,
+                opened: true,
+              }))
+            }
           >
             Open GitHub
             <ExternalLink aria-hidden="true" />
           </a>
         </Button>
-        <RepoAddressForm
-          onSave={(address) => {
-            onAction?.();
-            guide.saveRepoUrl(address);
-          }}
-        />
       </>
     ),
-    environment: !onWizard && (
-      <Button type="button" onClick={leave(() => navigate(WIZARD_CREATE))}>
-        Create environment
-      </Button>
-    ),
-    push: !detailEnv && guide.pushTarget && (
-      <Button
-        type="button"
-        onClick={leave(() => navigate(`/environments/${guide.pushTarget.id}`))}
-      >
-        Open environment
-      </Button>
-    ),
+    environment: !onWizard && primary,
+    push: !detailEnv && guide.pushTarget && primary,
     deploy: (
       <>
-        <Button type="button" onClick={leave(guide.openDeployGuide)}>
-          Show me how
-        </Button>
+        {primary}
         <Button type="button" variant="ghost" onClick={guide.markDeployed}>
           Mark as done
         </Button>
@@ -193,9 +276,35 @@ export default function GuideStepBody({ step, onAction }) {
     ),
   }[step];
 
+  // What the user then does there, before they go (none for step 2: its
+  // form is right here).
+  const preview = points
+    ? []
+    : stepPreview(step, {
+        repoUrl: guide.repoUrl,
+        pushTarget: guide.pushTarget,
+      });
+
   return (
     <div className="flex flex-col gap-2.5 text-sm">
       <p className="text-muted-foreground">{description}</p>
+      {note && <p className="text-xs text-muted-foreground">{note}</p>}
+      <PlaceLine text={where.text} to={where.to} />
+      {preview.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <p id={`${id}-preview`} className="text-xs font-medium">
+            What you will do
+          </p>
+          <ol
+            aria-labelledby={`${id}-preview`}
+            className="list-decimal space-y-1 pl-4 text-xs text-muted-foreground"
+          >
+            {preview.map((label) => (
+              <li key={label}>{label}</li>
+            ))}
+          </ol>
+        </div>
+      )}
       {points && (
         <ol className="space-y-1">
           {doneItems.length > 0 && (
@@ -309,7 +418,14 @@ export default function GuideStepBody({ step, onAction }) {
       {actions && (
         <div className="flex flex-wrap items-center gap-2">{actions}</div>
       )}
-      {note && <p className="text-xs text-muted-foreground">{note}</p>}
+      {step === "repo" && (
+        <RepoAddressForm
+          onSave={(address) => {
+            onAction?.();
+            guide.saveRepoUrl(address);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1,29 +1,21 @@
 import { useLocation } from "react-router";
 import { useOnboarding } from "../../contexts/OnboardingContext";
 import {
-  GITHUB_NEW_REPO_URL,
+  SETTINGS_CREDENTIALS,
   STEPS,
+  addCredentialsPoint,
   awsPoints,
   pushPoint,
+  repoPoints,
   whereHint,
   wizardPoints,
 } from "./guideSteps";
 
+export { SETTINGS_CREDENTIALS };
 export const WIZARD_CREATE = "/environments/create";
 export const GET_STARTED = "/get-started";
 // Step 2's address field on the Get started page (GuideStepBody).
 export const REPO_TARGET = "repo-address";
-
-// Step 2 has no points of its own: on the Get started page the highlight
-// rings its address field and says what the step says, with Open GitHub.
-const REPO_POINT = {
-  label: STEPS.repo.title,
-  target: REPO_TARGET,
-  text: STEPS.repo.description,
-  note: STEPS.repo.note,
-  link: { href: GITHUB_NEW_REPO_URL, label: "Open GitHub" },
-  done: false,
-};
 
 const detailIdOf = (pathname) => {
   const id = pathname.match(/^\/environments\/([^/]+)\/?$/)?.[1];
@@ -48,8 +40,11 @@ const NONE = {
  * rings), the finished ones that share one line (`doneItems`), the wizard's
  * "go back" hint and the step's description (in the wizard, which part the
  * user is in). `tourPoints` are what the highlight walks through with Next:
- * the points, or step 2's address field on the Get started page. Shared by
- * GuideHost, the step rows and GuideStepBody, so they always agree.
+ * the points, step 2's Open GitHub, address field and Continue on the Get
+ * started page, or step 1's Add credentials on Settings, Cloud credentials
+ * (until its dialog opens). Those two tours are not points: they get no
+ * passive ring and no "Show me where". Shared by GuideHost, the step rows
+ * and GuideStepBody, so they always agree.
  */
 export function useGuidePoints() {
   const guide = useOnboarding();
@@ -76,13 +71,23 @@ export function useGuidePoints() {
   // again (the deploy keys link).
   const doneItems = (points || []).filter((item) => item.done && !item.link);
 
+  let tourPoints = points;
+  if (current === "repo" && pathname === GET_STARTED) {
+    tourPoints = repoPoints(guide.repoProgress);
+  } else if (
+    current === "aws" &&
+    pathname === SETTINGS_CREDENTIALS &&
+    !guide.awsProgress
+  ) {
+    tourPoints = [addCredentialsPoint];
+  }
+
   return {
     onWizard,
     detailEnv,
     points,
     point,
-    tourPoints:
-      current === "repo" && pathname === GET_STARTED ? [REPO_POINT] : points,
+    tourPoints,
     doneItems,
     hint: onWizard ? whereHint(point, guide.wizard) : null,
     description:

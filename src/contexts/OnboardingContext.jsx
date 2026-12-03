@@ -18,13 +18,15 @@ import { repoUrlOf } from "../components/onboarding/guideSteps";
 // the guide reads the same on every device.
 //
 // Pages that host a step report their progress here: the AWS connect dialog
-// (setAwsProgress) and the wizard (setWizard). Both are null while closed.
+// (setAwsProgress) and the wizard (setWizard), both null while closed, and
+// step 2's form on the Get started page (setRepoProgress).
 //
 // The guide is drawn in several places at once (the sidebar card, the top
 // bar entry, the Get started page) around one GuideHost in the shell, which
-// mounts the spotlight and the dialogs once. What they share lives here too:
-// the step that just ticked (justDone), whether the deploy guide is open and
-// whether the spotlight found the current point's element.
+// mounts the spotlight and the deploy guide once (the AWS connect dialog is
+// Settings' own: step 1 leads there, see useGuideTour). What they share
+// lives here too: the step that just ticked (justDone), whether the deploy
+// guide is open and whether the spotlight found the current point's element.
 //
 // The highlight (Langdock's tour) is one code path for "Show me where" and a
 // click on a step row: showWhere(from, path) starts it, GuideHost pins it to
@@ -46,8 +48,14 @@ export function OnboardingProvider({
 }) {
   const [prefs, setPrefs] = useState(null);
   const [hasCredentials, setHasCredentials] = useState(null);
-  const [connectingAws, setConnectingAws] = useState(false);
   const [awsProgress, setAwsProgress] = useState(null);
+  // Step 2's tour: whether Open GitHub was clicked and whether the address
+  // field has something in it. Only in this page's memory, like the wizard's
+  // deployKeysOpened.
+  const [repoProgress, setRepoProgress] = useState({
+    opened: false,
+    address: false,
+  });
   const [wizard, setWizard] = useState(null);
   const [showing, setShowing] = useState(false);
   const [shownPoint, setShownPoint] = useState(null);
@@ -69,9 +77,9 @@ export function OnboardingProvider({
   // Where the focus goes back to when the highlight ends: the step row or the
   // "Show me where" link that started it.
   const returnTo = useRef(null);
-  // Where the focus goes back to when the AWS dialog or the deploy guide
-  // opened from a step row closes (returnDialogFocus): the row, or the top
-  // bar's entry when the row went away with the mobile sheet.
+  // Where the focus goes back to when the deploy guide opened from a step row
+  // closes (returnDialogFocus): the row, or the top bar's entry when the row
+  // went away with the mobile sheet.
   const dialogReturn = useRef(null);
   // App passes a new function on every render; keep the latest without making
   // every callback below change with it.
@@ -168,8 +176,9 @@ export function OnboardingProvider({
 
   // `refocus` for Escape, Close and Got it; a click elsewhere keeps the focus
   // where the user put it, and so does the page or the step changing. A row
-  // that went away (the mobile sheet closed) leaves it to the main landmark.
-  const endShowing = useCallback((refocus = false) => {
+  // that went away (the mobile sheet closed, the page it was on) leaves it
+  // to `fallback` (GuideHost passes the ringed element) or the main landmark.
+  const endShowing = useCallback((refocus = false, fallback = null) => {
     const from = returnTo.current;
     returnTo.current = null;
     setShowing(false);
@@ -177,6 +186,7 @@ export function OnboardingProvider({
     setShowOn(null);
     if (!refocus) return;
     if (from?.isConnected) from.focus();
+    else if (fallback?.isConnected) fallback.focus();
     else document.getElementById("main")?.focus();
   }, []);
 
@@ -212,14 +222,10 @@ export function OnboardingProvider({
               }
             : null,
         ),
-      connectingAws,
-      connectAws: (from = null) => {
-        dialogReturn.current = from;
-        setConnectingAws(true);
-      },
-      closeConnectAws: () => setConnectingAws(false),
       awsProgress,
       setAwsProgress,
+      repoProgress,
+      setRepoProgress,
       wizard,
       setWizard,
       showing,
@@ -236,8 +242,8 @@ export function OnboardingProvider({
         setDeployGuideOpen(true);
       },
       closeDeployGuide: () => setDeployGuideOpen(false),
-      // The dialogs' onCloseAutoFocus; without a `from` the dialog's own
-      // focus return applies.
+      // The deploy guide's onCloseAutoFocus; without a `from` the dialog's
+      // own focus return applies.
       returnDialogFocus: (event) => {
         const from = dialogReturn.current;
         dialogReturn.current = null;
@@ -258,8 +264,8 @@ export function OnboardingProvider({
       pushTarget,
       prefs,
       savePrefs,
-      connectingAws,
       awsProgress,
+      repoProgress,
       wizard,
       showing,
       showOn,

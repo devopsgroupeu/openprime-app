@@ -1,5 +1,5 @@
 // src/components/SettingsPage.jsx
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { SETTINGS_TABS } from "../config/nav";
 import {
@@ -10,6 +10,7 @@ import { useToast } from "../contexts/ToastContext";
 import { useOnboarding } from "../contexts/OnboardingContext";
 import authService from "../services/authService";
 import CloudCredentialModal from "./modals/CloudCredentialModal";
+import GuideNextStep from "./onboarding/GuideNextStep";
 import ConfirmDeleteModal from "./modals/ConfirmDeleteModal";
 import AccountTab, { ACCOUNT_FIELDS } from "./settings-page/AccountTab";
 import CloudCredentialsTab from "./settings-page/CloudCredentialsTab";
@@ -94,6 +95,11 @@ const SettingsPage = () => {
   });
   const [cloudCredentials, setCloudCredentials] = useState([]);
   const [showCredentialModal, setShowCredentialModal] = useState(false);
+  // The button that opened the credential dialog gets the focus back when it
+  // closes (the dialog has no trigger of its own); when it went away (the
+  // empty state's Add credentials, once the first account is saved), the Add
+  // credentials now on screen does. The setup guide's step 1 ends here.
+  const credentialOpener = useRef(null);
   const [selectedCredential, setSelectedCredential] = useState(null);
   const [selectedProvider, setSelectedProvider] = useState("aws");
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -227,12 +233,14 @@ const SettingsPage = () => {
   };
 
   const handleAddCredential = (provider) => {
+    credentialOpener.current = document.activeElement;
     setSelectedProvider(provider);
     setSelectedCredential(null);
     setShowCredentialModal(true);
   };
 
   const handleEditCredential = async (credential) => {
+    credentialOpener.current = document.activeElement;
     try {
       const response = await authService.get(
         `/cloud-credentials/${credential.id}`,
@@ -373,6 +381,8 @@ const SettingsPage = () => {
                 onPreferenceChange={handlePreferenceChange}
               />
             ) : null}
+            {/* Step 1 of the setup guide ends here: what comes next. */}
+            {status === "ready" && onCredentials ? <GuideNextStep /> : null}
             {status === "ready" && onCredentials ? (
               <CloudCredentialsTab
                 credentials={cloudCredentials}
@@ -403,6 +413,16 @@ const SettingsPage = () => {
           }}
           onSave={handleSaveCredential}
           isOpen={showCredentialModal}
+          onCloseAutoFocus={(event) => {
+            const opener = credentialOpener.current;
+            credentialOpener.current = null;
+            const back = opener?.isConnected
+              ? opener
+              : document.querySelector('[data-guide="add-credentials"]');
+            if (!back) return;
+            event.preventDefault();
+            back.focus();
+          }}
         />
       )}
 

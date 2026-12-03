@@ -22,6 +22,7 @@ import {
   parseConnectLine,
 } from "../../utils/awsQuickConnect";
 import { generateSshKeyPair } from "../../utils/sshKeyPair";
+import { DEPLOY_PARTS } from "./guideSteps";
 
 // Step 5 of the setup guide (OP-283): what the generated pipeline needs on
 // GitHub before it deploys, with every page linked and every value one click
@@ -178,7 +179,7 @@ const DeployGuideDialog = ({
           )}
 
           <ol className="flex flex-col gap-6">
-            <Section number={1} title="Let Argo CD read your repository">
+            <Section number={1} title={DEPLOY_PARTS[0]}>
               <p className="text-sm text-muted-foreground">
                 Argo CD runs in your cluster and reads the repository with a key
                 of its own. OpenPrime creates it here.
@@ -232,7 +233,7 @@ const DeployGuideDialog = ({
               )}
             </Section>
 
-            <Section number={2} title="Give the pipeline its three secrets">
+            <Section number={2} title={DEPLOY_PARTS[1]}>
               {askForLine ? (
                 <div className="grid w-full gap-2">
                   <Label
@@ -367,7 +368,7 @@ const DeployGuideDialog = ({
               </p>
             </Section>
 
-            <Section number={3} title="Start the pipeline">
+            <Section number={3} title={DEPLOY_PARTS[2]}>
               <LinkButton href={pages?.workflow}>
                 Open Terraform Deployment
               </LinkButton>
@@ -402,7 +403,7 @@ const DeployGuideDialog = ({
               </p>
             </Section>
 
-            <Section number={4} title="Approve it, twice">
+            <Section number={4} title={DEPLOY_PARTS[3]}>
               <LinkButton href={pages?.issues}>Open issues</LinkButton>
               <ol className={STEPS}>
                 <li>

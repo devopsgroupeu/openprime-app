@@ -1,10 +1,4 @@
-import {
-  render,
-  screen,
-  waitFor,
-  fireEvent,
-  within,
-} from "@testing-library/react";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router";
 import { vi } from "vitest";
 import { ThemeProvider } from "../../contexts/ThemeContext";
@@ -202,26 +196,16 @@ describe("WizardPage in the setup guide", () => {
     expect(await screen.findByDisplayValue(SAVED_KEY)).toBeInTheDocument();
   });
 
-  // Reported 2026-11-24: AWS connected from the guide while the form was open,
-  // and the form kept saying "No saved credentials found".
-  it("reads the keys again when AWS is connected from the guide while the form is open", async () => {
+  // Reported 2026-11-24: AWS connected while the form was open, and the form
+  // kept saying "No saved credentials found". The guide connects AWS on
+  // Settings now, so the key arrives from there (here: saved in another tab,
+  // which the guide reads again when the user comes back).
+  it("reads the keys again when AWS is connected elsewhere while the form is open", async () => {
     const saved = [];
     server.use(
       http.get("*/cloud-credentials", () =>
         HttpResponse.json({ credentials: saved }),
       ),
-      http.post("*/cloud-credentials", async ({ request }) => {
-        const body = await request.json();
-        const cred = {
-          id: "cred-9",
-          name: body.name,
-          provider: "aws",
-          identifier: "AKIA****9999",
-          isDefault: body.isDefault,
-        };
-        saved.push(cred);
-        return HttpResponse.json(cred, { status: 201 });
-      }),
     );
     renderWizard({
       onCreateEnvironment: vi.fn(),
@@ -232,22 +216,14 @@ describe("WizardPage in the setup guide", () => {
     expect(
       await screen.findByText("No saved credentials."),
     ).toBeInTheDocument();
-    // The step's row in the card is its Connect AWS.
-    fireEvent.click(
-      within(await findCard()).getByRole("button", {
-        name: /Connect your AWS account/,
-      }),
-    );
-    fireEvent.change(
-      await screen.findByPlaceholderText(/^openprime:123456789012:AKIA/),
-      {
-        target: {
-          value:
-            "openprime:123456789012:AKIAIOSFODNN7EXAMPLE:wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-        },
-      },
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    saved.push({
+      id: "cred-9",
+      name: "AWS 123456789012",
+      provider: "aws",
+      identifier: "AKIA****9999",
+      isDefault: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
 
     expect(
       await screen.findByDisplayValue(

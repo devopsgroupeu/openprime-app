@@ -77,8 +77,14 @@ const CloudCredentialsTab = ({
     }
   };
 
+  // Step 1 of the setup guide ends here with a highlight on this button
+  // (data-guide); only one of the two is ever on screen.
   const addButton = (size) => (
-    <Button size={size} onClick={() => onAddCredential("aws")}>
+    <Button
+      size={size}
+      onClick={() => onAddCredential("aws")}
+      data-guide="add-credentials"
+    >
       <Plus aria-hidden />
       Add credentials
     </Button>

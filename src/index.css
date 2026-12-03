@@ -306,6 +306,21 @@
   }
 }
 
+/* The same ring while the tour's card shows (Langdock's): a still 4 px glow
+   at 30 % of the primary and, around it, the dim over the rest of the app,
+   as dark as the dialog overlay in dark mode. GuideSpotlight's click catcher
+   lies under it. */
+.guide-dim {
+  box-shadow:
+    0 0 0 4px color-mix(in oklab, var(--primary) 30%, transparent),
+    0 0 0 9999px rgb(0 0 0 / 0.45);
+}
+.dark .guide-dim {
+  box-shadow:
+    0 0 0 4px color-mix(in oklab, var(--primary) 30%, transparent),
+    0 0 0 9999px rgb(0 0 0 / 0.6);
+}
+
 /* Reduced motion (WCAG 2.3.3): decorative animations and transitions become
    near-instant; spinners keep turning; motion.css turns entrances into a
    fade. */

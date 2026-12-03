@@ -2,13 +2,20 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { CircleCheck, ExternalLink, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 // Rings the element marked data-guide={target} (Langdock's highlight). While
-// `showing`, a card next to it says what to do there: the point's title and
-// text, Close, and Next (or Got it on the last point). Only the card takes
-// pointer events, so the page stays usable; a click or a tap elsewhere, the
-// focus leaving the card and the element, Escape or Close end it. A modal
-// dialog over the element (the push confirm) ends it and drops the ring.
+// `showing`, the rest of the app is dimmed and a card next to it says what
+// to do there: the point's title and text, "2 of 3" in a longer tour, Close,
+// and Next (or Got it on the last point). Under the card a transparent layer
+// with a hole at the ring catches every click outside it, so only the card
+// and the ringed element can be used; a click or a tap elsewhere, the focus
+// leaving the card and the element, Escape or Close end it. Tab from the
+// card's last control goes to the element, Shift+Tab from there back. Once
+// the point is done, the dim and the layer go (the ring and the card stay),
+// so the next click (Continue, the next field) does what it says and ends
+// the highlight. A modal dialog over the element (the push confirm, the
+// dialog Add credentials opens) ends it and drops the ring.
 //
 // The element can move (scrolling, a growing form) or appear later (a page
 // loading after the click that started the highlight), so its position is
@@ -29,6 +36,19 @@ const unschedule = (id) =>
 
 const findTarget = (target) =>
   document.querySelector(`[data-guide="${target}"]`);
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+// The control a keyboard user reaches the element marked data-guide={target}
+// by (the element itself, or the first one in it), while it is on screen.
+export const guideControl = (target) => {
+  const element = target ? findTarget(target) : null;
+  if (!element?.getBoundingClientRect().width) return null;
+  return element.matches(FOCUSABLE)
+    ? element
+    : element.querySelector(FOCUSABLE);
+};
 
 // The open modal dialogs (Radix dialog, alert dialog, sheet). One that does
 // not hold the element covers it; the AWS dialog's own points are inside it.
@@ -64,11 +84,11 @@ const labelTopOf = (element, box) => {
   return top;
 };
 
-const CARD_WIDTH = 320;
-// The ring's distance from the element (its 2 px border hugs the element's
-// edge, like Langdock's), the card's from the ring, the card's from the
-// screen's edges, and the top bar's height (h-13).
-const PAD = 2;
+const CARD_WIDTH = 288;
+// The ring's distance from the element (Langdock's: 4 px larger on every
+// side, its 2 px border 2 px off the element's edge), the card's from the
+// ring, the card's from the screen's edges, and the top bar's height (h-13).
+const PAD = 4;
 const GAP = 12;
 const EDGE = 16;
 const TOP_BAR = 52;
@@ -91,9 +111,10 @@ const bounds = () => {
 };
 
 // Centered on the element, above it (and its label) when there is room, else
-// below, else as far in as the screen allows. Without an element, at the top
-// of the content area, under the top bar.
-const placeCard = (rect, height) => {
+// below, else as far in as the screen allows; a point with `placement:
+// "below"` tries below first. Without an element, at the top of the content
+// area, under the top bar.
+const placeCard = (rect, height, placement) => {
   const area = bounds();
   const width = Math.min(CARD_WIDTH, area.right - area.left);
   const inside = (x) => Math.min(Math.max(x, area.left), area.right - width);
@@ -106,11 +127,41 @@ const placeCard = (rect, height) => {
   }
   const above = Math.min(rect.top - PAD, rect.labelTop) - GAP - height;
   const below = rect.top + rect.height + PAD + GAP;
+  const fitsBelow = below + height <= area.bottom;
   let top;
-  if (above >= area.top) top = above;
-  else if (below + height <= area.bottom) top = below;
+  if (placement === "below" && fitsBelow) top = below;
+  else if (above >= area.top) top = above;
+  else if (fitsBelow) top = below;
   else top = Math.max(area.top, area.bottom - height);
   return { left: inside(rect.left + rect.width / 2 - width / 2), top, width };
+};
+
+// The part of the element the page's scroller shows, which the ring and the
+// hole cover: scrolled under the top bar, it is cut off there, so neither
+// lies over the top bar. Null when none of it shows. Elements outside the
+// scroller (the top bar's, a dialog's) keep their box.
+const shownPart = (element, box) => {
+  const clip = element
+    .closest('[data-slot="page-scroller"]')
+    ?.getBoundingClientRect();
+  const left = Math.max(box.left, clip?.left ?? -Infinity);
+  const top = Math.max(box.top, clip?.top ?? -Infinity);
+  const right = Math.min(box.left + box.width, clip?.right ?? Infinity);
+  const bottom = Math.min(box.top + box.height, clip?.bottom ?? Infinity);
+  return right > left && bottom > top
+    ? { left, top, width: right - left, height: bottom - top }
+    : null;
+};
+
+// The click catcher's shape: the whole screen with a hole at the ring (the
+// outer rectangle one way round, the hole the other), so the ringed element
+// stays usable through it.
+const holeAt = (rect) => {
+  const x1 = rect.left - PAD;
+  const y1 = rect.top - PAD;
+  const x2 = rect.left + rect.width + PAD;
+  const y2 = rect.top + rect.height + PAD;
+  return `polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, ${x1}px ${y1}px, ${x1}px ${y2}px, ${x2}px ${y2}px, ${x2}px ${y1}px, ${x1}px ${y1}px)`;
 };
 
 const GuideSpotlight = ({
@@ -122,7 +173,9 @@ const GuideSpotlight = ({
   text,
   note,
   done = false,
+  placement,
   action,
+  progress = null,
   nextLabel = "Got it",
   onNext,
   onClose,
@@ -136,6 +189,7 @@ const GuideSpotlight = ({
   const [covered, setCovered] = useState(false);
   const [height, setHeight] = useState(160);
   const card = useRef(null);
+  const catcher = useRef(null);
   const primary = useRef(null);
   const scrolledTo = useRef(null);
   // The card took the focus: from then on, focus leaving it ends it.
@@ -167,8 +221,9 @@ const GuideSpotlight = ({
         ? parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0
         : 0;
       const labelTop = visible ? labelTopOf(element, box) : 0;
+      const view = visible ? shownPart(element, box) : null;
       const key = visible
-        ? `${box.left},${box.top},${box.width},${box.height},${radius},${labelTop}`
+        ? `${box.left},${box.top},${box.width},${box.height},${radius},${labelTop},${view ? `${view.left},${view.top},${view.width},${view.height}` : "out"}`
         : "";
       if (key !== last) {
         last = key;
@@ -181,6 +236,7 @@ const GuideSpotlight = ({
                 height: box.height,
                 radius,
                 labelTop,
+                view,
               }
             : null,
         );
@@ -254,6 +310,23 @@ const GuideSpotlight = ({
   useEffect(() => {
     if (!showing) return undefined;
     const onKey = (event) => {
+      // The ringed element is the card's Tab neighbour: Tab from the card's
+      // last control goes to it, Shift+Tab from it comes back, and the
+      // highlight stays (the element counts as inside). Without a control
+      // there (a disabled Continue) Tab leaves as usual.
+      if (event.key === "Tab" && !event.defaultPrevented) {
+        const into = guideControl(target);
+        const controls = [...(card.current?.querySelectorAll(FOCUSABLE) ?? [])];
+        const last = controls.at(-1);
+        let to = null;
+        if (into && !event.shiftKey && event.target === last) to = into;
+        else if (into && event.shiftKey && event.target === into) to = last;
+        if (to) {
+          event.preventDefault();
+          to.focus();
+        }
+        return;
+      }
       // An open menu or select closes first, and an Escape that ends an IME
       // composition is the input's.
       if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -268,8 +341,10 @@ const GuideSpotlight = ({
 
   // A click elsewhere ends it; one on the element itself (typing into the
   // field it rings) does not. A touch may turn into a scroll, so only a tap
-  // (its click) ends it there, as in Radix's popovers and menus. The focus
-  // leaving the card and the element (Tab, Shift+Tab) ends it too.
+  // (its click) ends it there, as in Radix's popovers and menus. On the
+  // catcher (the dim) it ends on the click too, so the catcher is still
+  // there to take it and nothing under the dim gets it. The focus leaving
+  // the card and the element (Tab, Shift+Tab) ends it too.
   useEffect(() => {
     if (!cardShown) return undefined;
     const outside = (node) =>
@@ -281,7 +356,11 @@ const GuideSpotlight = ({
     const onDown = (event) => {
       document.removeEventListener("click", onClick, true);
       if (!outside(event.target)) return;
-      if (event.pointerType === "touch" || event.pointerType === "pen") {
+      if (
+        event.pointerType === "touch" ||
+        event.pointerType === "pen" ||
+        event.target === catcher.current
+      ) {
         document.addEventListener("click", onClick, {
           capture: true,
           once: true,
@@ -307,23 +386,51 @@ const GuideSpotlight = ({
     if (measured && measured !== height) setHeight(measured);
   });
 
-  const ring = rect && (showing || !quiet);
-  const place = cardShown ? placeCard(rect, height) : null;
+  const view = rect?.view ?? null;
+  const ring = view && (showing || !quiet);
+  // The tour dims the app and catches clicks only around a ring: not for the
+  // passive ring, nor for a card without one (a point in another part of the
+  // wizard, whose Back must stay clickable, or one not on the page). Nor
+  // once the point is done: the user's next click (Continue, the next
+  // field) must reach what it is on, and ends the highlight there.
+  const tour = Boolean(showing && view && !done);
+  const place = cardShown ? placeCard(rect, height, placement) : null;
 
   return (
     <>
+      {tour ? (
+        // Under the ring and the card, in the ring's layer. It keeps the
+        // pointer events it inherits: none while a closing sheet has them
+        // off on the body.
+        <div
+          ref={catcher}
+          aria-hidden="true"
+          data-slot="guide-catcher"
+          className="fixed inset-0 z-[65]"
+          style={{ clipPath: holeAt(view) }}
+        />
+      ) : null}
       {ring ? (
-        // The ring follows the element's own radius. Its pulse (index.css)
-        // stops under reduced motion and the static ring stays.
+        // The ring follows the element's own radius. In a tour it carries
+        // Langdock's glow and the dim (guide-dim, index.css), and keeps the
+        // glow alone once the point is done; the passive ring pulses
+        // instead, and its pulse stops under reduced motion.
         <div
           aria-hidden="true"
           data-slot="guide-ring"
-          className="guide-pulse pointer-events-none fixed z-[65] border-2 border-primary shadow-[0_0_0_4px] shadow-primary/20"
+          className={cn(
+            "pointer-events-none fixed z-[65] border-2 border-primary",
+            tour
+              ? "guide-dim"
+              : showing
+                ? "shadow-[0_0_0_4px] shadow-primary/30"
+                : "guide-pulse shadow-[0_0_0_4px] shadow-primary/20",
+          )}
           style={{
-            left: rect.left - PAD,
-            top: rect.top - PAD,
-            width: rect.width + PAD * 2,
-            height: rect.height + PAD * 2,
+            left: view.left - PAD,
+            top: view.top - PAD,
+            width: view.width + PAD * 2,
+            height: view.height + PAD * 2,
             borderRadius: rect.radius + PAD,
           }}
         />
@@ -336,7 +443,7 @@ const GuideSpotlight = ({
           aria-labelledby={`${id}-title`}
           aria-describedby={`${id}-text`}
           data-slot="guide-card"
-          className="motion-enter fixed z-[66] flex flex-col gap-1 rounded-xl border bg-popover p-4 text-sm text-popover-foreground shadow-lg"
+          className="motion-enter fixed z-[66] flex flex-col gap-1 rounded-xl border bg-popover p-3.5 text-sm text-popover-foreground shadow-lg"
           style={place}
         >
           {/* Next changes the point in the same card, where the focus
@@ -346,7 +453,7 @@ const GuideSpotlight = ({
             aria-atomic="true"
             className="flex flex-col gap-1"
           >
-            <p className="flex items-start gap-1.5 pr-7 font-semibold">
+            <p className="flex items-start gap-1.5 pr-7 font-medium">
               {done ? (
                 <span role="img" aria-label="Done" className="mt-0.5 shrink-0">
                   <CircleCheck className="size-4 text-primary" aria-hidden />
@@ -354,7 +461,7 @@ const GuideSpotlight = ({
               ) : null}
               <span id={`${id}-title`}>{title}</span>
             </p>
-            <p id={`${id}-text`} className="text-muted-foreground">
+            <p id={`${id}-text`} className="text-[13px] text-muted-foreground">
               {text}
             </p>
             {note ? (
@@ -362,8 +469,18 @@ const GuideSpotlight = ({
             ) : null}
           </div>
           <div className="mt-2 flex items-center justify-end gap-2">
+            {progress ? (
+              <span className="mr-auto text-xs text-muted-foreground tabular-nums">
+                {progress.at} of {progress.of}
+              </span>
+            ) : null}
             {action ? (
-              <Button asChild variant="secondary" size="sm" className="mr-auto">
+              <Button
+                asChild
+                variant="secondary"
+                size="sm"
+                className={cn(!progress && "mr-auto")}
+              >
                 <a
                   href={action.href}
                   target="_blank"
@@ -380,13 +497,15 @@ const GuideSpotlight = ({
               {nextLabel}
             </Button>
           </div>
+          {/* Langdock's small X; icon-xs gives it a 44 px hit area below
+              md (TOUCH_HIT). */}
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon-xs"
             aria-label="Close"
             onClick={() => onClose?.(true)}
-            className="absolute top-3 right-3 text-muted-foreground"
+            className="absolute top-2.5 right-2.5 text-muted-foreground"
           >
             <X />
           </Button>
