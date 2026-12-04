@@ -1,9 +1,9 @@
+import { useId } from "react";
 import { Link } from "react-router";
-import { Layers } from "lucide-react";
-import { EmptyState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useOnboarding } from "../../contexts/OnboardingContext";
+import { ProgressRing } from "./ProgressRing";
 import { StepIcon } from "./StepIcon";
 import {
   STEPS,
@@ -15,47 +15,71 @@ import {
 import { GET_STARTED } from "./useGuidePoints";
 import { useGuideTour } from "./useGuideTour";
 
+// The Get started page's card (GetStartedPage CARD).
+const CARD = "overflow-hidden rounded-xl bg-card ring-1 ring-border ring-inset";
+
 /**
- * The Environments page's first-run state while the setup guide runs: the
- * first-run EmptyState (dashed box, tile, title, one sentence) with the five
- * steps as a compact checklist in it (the sidebar card's markers: done, the
- * current step in the primary on a highlighted row, locked), "Step N of 5",
- * the primary "Start step N: <start>", which runs the current step's click
- * (useGuideTour, the same as its row), and "View all steps". The checklist
- * is read only: the one action is the button. A locked row tells screen
- * readers which step comes first (its lock is not named). Renders nothing
- * while the guide is not active.
+ * The Environments page's setup panel while the setup guide runs and there
+ * is no environment, under the first-run EmptyState: a card headed like the
+ * sidebar's ("Get started", "N% done" with the page's small ring), then side
+ * by side from a 42 rem wide card (stacked below): "Step N of 5", "Set up
+ * your first environment", one sentence and the actions, the primary "Start
+ * step N: <start>", which runs the current step's click (useGuideTour, the
+ * same as its row), and "View all steps"; and the five steps as a compact
+ * checklist (the sidebar card's markers: done, the current step on a
+ * highlighted row, locked). The checklist is read only: the one action is
+ * the button. A locked row tells screen readers which step comes first (its
+ * lock is not named). Renders nothing while the guide is not active.
  */
 export default function GuideSetupPanel() {
   const guide = useOnboarding();
   const tour = useGuideTour();
+  const id = useId();
   const first = guide?.active ? blockedBy(guide.steps) : null;
   if (!first) return null;
+  const total = STEP_ORDER.length;
+  const percent = Math.round((guide.doneCount / total) * 100);
 
   return (
-    <EmptyState
-      icon={Layers}
-      title="Set up your first environment"
-      description="Five short steps take you from here to infrastructure running in your AWS account."
-      action={
-        <>
-          <Button
-            type="button"
-            size="sm"
-            onClick={(event) => tour(first.id, event.currentTarget)}
-          >
-            Start step {first.number}: {STEPS[first.id].start}
-          </Button>
-          <Button size="sm" variant="secondary" asChild>
-            <Link to={GET_STARTED}>View all steps</Link>
-          </Button>
-        </>
-      }
+    <section
+      aria-labelledby={`${id}-title`}
+      data-slot="setup-panel"
+      className={cn(CARD, "@container")}
     >
-      <div className="w-full max-w-xs text-left">
-        <p className="px-2 pb-1.5 text-xs text-muted-foreground tabular-nums">
-          Step {first.number} of {STEP_ORDER.length}
-        </p>
+      <div className="flex items-center gap-2 border-b px-3.5 py-3">
+        {/* The sidebar card's name; the card is named by its heading, as
+            the sidebar card is a region "Get started" already. */}
+        <p className="text-md font-semibold">Get started</p>
+        <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+          {percent}% done
+          <ProgressRing done={guide.doneCount} size={16} count={false} />
+        </span>
+      </div>
+      <div className="grid gap-5 p-3.5 @[42rem]:grid-cols-2 @[42rem]:gap-8 @[42rem]:p-5">
+        <div className="flex flex-col items-start gap-1">
+          <p className="text-xs text-muted-foreground tabular-nums">
+            Step {first.number} of {total}
+          </p>
+          <h2 id={`${id}-title`} className="text-base font-medium">
+            Set up your first environment
+          </h2>
+          <p className="max-w-sm text-sm text-pretty text-muted-foreground">
+            Five short steps take you from here to infrastructure running in
+            your AWS account.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={(event) => tour(first.id, event.currentTarget)}
+            >
+              Start step {first.number}: {STEPS[first.id].start}
+            </Button>
+            <Button size="sm" variant="secondary" asChild>
+              <Link to={GET_STARTED}>View all steps</Link>
+            </Button>
+          </div>
+        </div>
         <ol aria-label="Setup steps" className="flex flex-col gap-px">
           {STEP_ORDER.map((step) => {
             const state = stepStatus(guide.steps, step);
@@ -89,6 +113,6 @@ export default function GuideSetupPanel() {
           })}
         </ol>
       </div>
-    </EmptyState>
+    </section>
   );
 }

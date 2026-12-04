@@ -11,17 +11,58 @@ const MOCK_ANSWER =
 // and no credentials and keep whatever you create (sessionStorage, so a reload
 // keeps it and ?mock=empty starts over). It exists to walk the onboarding guide
 // end to end. Without the flag the fixtures are served exactly as before.
+//
+// ?mock=step1 (the same as empty) to ?mock=step5 start at that step of the
+// setup guide, with the steps before it done as a user would have done them:
+// an AWS key (step 2), the repository address saved (step 3), an environment
+// with that repository (step 4), pushed (step 5). ?mock=done has all five
+// done (the guide is gone). Only the AWS key itself is missing: it lives in
+// the page's memory, so step 5's deployment guide cannot fill it in (as
+// after a reload).
 const WALKTHROUGH_KEY = "openprime-mock-walkthrough";
+const SCENARIOS = {
+  empty: 1,
+  step1: 1,
+  step2: 2,
+  step3: 3,
+  step4: 4,
+  step5: 5,
+  done: 6,
+};
+export const walkthroughSeed = (scenario) => {
+  const step = SCENARIOS[scenario];
+  if (!step) return null;
+  const [first] = environments;
+  const repoUrl = first.git_repository.url;
+  // Created in the wizard (step 3), not generated or pushed yet.
+  const created = {
+    ...first,
+    status: "pending",
+    last_generate_at: null,
+    last_generate_status: null,
+    last_generate_error: null,
+    last_push_at: null,
+    last_push_status: null,
+    last_push_error: null,
+    last_push_commit: null,
+  };
+  return {
+    environments: step >= 5 ? [first] : step === 4 ? [created] : [],
+    credentials: step >= 2 ? [credentials[0]] : [],
+    preferences:
+      step >= 3
+        ? { onboarding: { repoUrl, ...(step > 5 && { deployed: true }) } }
+        : {},
+    seq: 0,
+  };
+};
 const walkthrough = (() => {
   if (typeof window === "undefined") return null;
   try {
-    if (new URLSearchParams(window.location.search).get("mock") === "empty") {
-      const fresh = {
-        environments: [],
-        credentials: [],
-        preferences: {},
-        seq: 0,
-      };
+    const fresh = walkthroughSeed(
+      new URLSearchParams(window.location.search).get("mock"),
+    );
+    if (fresh) {
       sessionStorage.setItem(WALKTHROUGH_KEY, JSON.stringify(fresh));
       // Start over once. Left in the address, any reload (the dev server
       // reloads on every code change) would wipe what was created since.

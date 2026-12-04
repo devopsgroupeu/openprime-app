@@ -877,9 +877,7 @@ describe("EnvironmentsPage while the setup guide runs", () => {
     );
   }
   const findPanel = async () =>
-    (await screen.findByText("Set up your first environment")).closest(
-      '[data-slot="empty-state"]',
-    );
+    screen.findByRole("region", { name: "Set up your first environment" });
   // The rows' visible titles (a locked row also tells screen readers which
   // step comes first, in an sr-only span).
   const rows = (panel) =>
@@ -906,10 +904,12 @@ describe("EnvironmentsPage while the setup guide runs", () => {
     expect(screen.queryByText("No environments yet")).not.toBeInTheDocument();
 
     const panel = await findPanel();
+    expect(panel).toHaveTextContent("Get started");
     expect(panel).toHaveTextContent(
       "Five short steps take you from here to infrastructure running in your AWS account.",
     );
     expect(panel).toHaveTextContent("Step 1 of 5");
+    expect(panel).toHaveTextContent("0% done");
     expect(steps(panel)).toEqual([
       "Connect your AWS account",
       "Create an empty repository on GitHub",
@@ -928,11 +928,21 @@ describe("EnvironmentsPage while the setup guide runs", () => {
       );
     }
     expect(rows(panel)[0].querySelector(".sr-only")).toBeNull();
-    expect(screen.queryByText("No environments yet")).not.toBeInTheDocument();
-    // One way forward on the page: the panel's, not New environment too.
+    // Over it the empty state keeps New environment, secondary next to the
+    // panel's primary, and points to the steps.
+    const empty = screen
+      .getByText("No environments yet")
+      .closest('[data-slot="empty-state"]');
+    expect(empty).toHaveTextContent("New here? Start with the steps below.");
     expect(
-      screen.queryByRole("link", { name: "New environment" }),
-    ).not.toBeInTheDocument();
+      within(empty).getByRole("link", { name: "New environment" }),
+    ).toHaveAttribute("data-variant", "secondary");
+    expect(
+      empty.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      within(panel).getByRole("button", { name: "Start step 1: Connect AWS" }),
+    ).toHaveAttribute("data-variant", "default");
     expect(
       within(panel).getByRole("link", { name: "View all steps" }),
     ).toHaveAttribute("href", "/get-started");
@@ -954,6 +964,7 @@ describe("EnvironmentsPage while the setup guide runs", () => {
 
     const panel = await findPanel();
     expect(panel).toHaveTextContent("Step 2 of 5");
+    expect(panel).toHaveTextContent("20% done");
     const first = within(panel).getByText("Connect your AWS account");
     expect(first).toHaveClass("line-through");
     expect(first.closest("li")).toContainElement(
@@ -1004,6 +1015,14 @@ describe("EnvironmentsPage while the setup guide runs", () => {
   it("shows the plain first-run state without the guide", () => {
     renderPage({ environments: [] });
     expect(screen.getByText("No environments yet")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Create an environment to generate Terraform, Helm and Argo CD code for AWS.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "New environment" }),
+    ).toHaveAttribute("data-variant", "default");
     expect(
       screen.queryByText("Set up your first environment"),
     ).not.toBeInTheDocument();

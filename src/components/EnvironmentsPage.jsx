@@ -52,8 +52,8 @@ const readSort = () => {
   }
 };
 
-const NewEnvironmentButton = ({ size }) => (
-  <Button size={size} asChild>
+const NewEnvironmentButton = ({ size, variant }) => (
+  <Button size={size} variant={variant} asChild>
     <Link to="/environments/create">
       <Plus aria-hidden />
       New environment
@@ -92,11 +92,11 @@ const EnvironmentsPage = ({
   const catalog = useCatalog();
   const guide = useOnboarding();
   const hasEnvironments = environments.length > 0;
-  // First run while the setup guide runs: its setup panel instead of the
-  // empty state. The guide reads its steps (preferences, credentials) a
-  // moment after the list: the skeleton stays until it is ready, so "No
-  // environments yet" never flashes before the panel. Without a guide (no
-  // provider) nothing waits.
+  // First run while the setup guide runs: its setup panel under the empty
+  // state. The guide reads its steps (preferences, credentials) a moment
+  // after the list: the skeleton stays until it is ready, so the empty state
+  // never shows without the panel first. Without a guide (no provider)
+  // nothing waits.
   const firstRun = !loading && !loadError && !hasEnvironments;
   const guideWaits = Boolean(firstRun && guide && !guide.ready);
   const setup = firstRun && Boolean(guide?.active);
@@ -203,8 +203,8 @@ const EnvironmentsPage = ({
   return (
     <PageShell>
       <ListHeader
-        // First run: the empty state, or the setup panel, carries the one
-        // way forward (the sidebar keeps its New environment).
+        // First run: the empty state carries New environment (and the
+        // sidebar keeps its own).
         actions={hasEnvironments || loadError ? <NewEnvironmentButton /> : null}
       />
       {loadError ? (
@@ -214,18 +214,29 @@ const EnvironmentsPage = ({
           requestId={loadError.requestId}
           onRetry={onRetry}
         />
-      ) : setup ? (
-        // First run with the setup guide: where to start (its five steps).
-        <GuideSetupPanel />
       ) : !hasEnvironments ? (
-        // First run without it (it is done or not running): the empty state
-        // carries only the way forward.
-        <EmptyState
-          icon={Layers}
-          title="No environments yet"
-          description="Create an environment to generate Terraform, Helm and Argo CD code for AWS."
-          action={<NewEnvironmentButton size="sm" />}
-        />
+        // First run: the empty state carries New environment. While the
+        // setup guide runs, its panel under it is where to start (the one
+        // primary), so the empty state points there and New environment is
+        // secondary.
+        <>
+          <EmptyState
+            icon={Layers}
+            title="No environments yet"
+            description={
+              setup
+                ? "Create an environment to generate Terraform, Helm and Argo CD code for AWS. New here? Start with the steps below."
+                : "Create an environment to generate Terraform, Helm and Argo CD code for AWS."
+            }
+            action={
+              <NewEnvironmentButton
+                size="sm"
+                variant={setup ? "secondary" : undefined}
+              />
+            }
+          />
+          {setup ? <GuideSetupPanel /> : null}
+        </>
       ) : (
         <>
           {providers.length > 1 ? (

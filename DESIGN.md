@@ -247,8 +247,8 @@ one per page, and no page sets its own `max-w`.
   `actions` (at most one primary) then `menu` on the right, wrapping under the title below sm. List
   and settings pages show no tile; the detail page has its cover band above the header.
 - List (environments): `PageHeader` (primary "New environment" once there are environments) >
-  `ErrorState`, or the setup guide's setup panel while the guide runs and there is no environment
-  (6.4a), or the first-run `EmptyState`, or the stat
+  `ErrorState`, or the first-run `EmptyState` (with the setup guide's setup panel under it while
+  the guide runs, 6.4a), or the stat
   strip (`grid grid-cols-2 gap-2 sm:gap-4 @[59rem]:grid-cols-4` of compact `StatCard`s in an
   `@container`) > `ListToolbar` > a filtered `EmptyState` or the `ResourceCardGrid`. Loading keeps
   the header and shows `ListPageSkeleton` (5.9). There are no data tables.
@@ -447,14 +447,14 @@ else `status`.
 
 ### 5.9 States and skeletons (`shared/states.jsx`, `shared/skeletons.jsx`)
 
-| State           | Component                                      | Look and copy                                                                                                                                                                                                               |
-| --------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| First-run empty | `EmptyState icon title description action`     | Dashed box `rounded-xl border border-dashed border-input px-6 py-12`, `size-11 rounded-xl bg-muted` tile, title `text-md`, one small action; `children` between the text and the action (the setup panel's checklist, 6.4a) |
-| Filtered empty  | `EmptyState variant="filtered" onClearFilters` | "No results found" / "Try a different keyword or clear the filters." + "Clear filters" (`clearLabel` "Clear search")                                                                                                        |
-| Error           | `ErrorState thing message requestId onRetry`   | "Couldn't load <thing>.", the server message, "Error ID" with copy, secondary sm "Try again"; a polite status                                                                                                               |
-| Not found       | `NotFound thing title`                         | "This environment doesn't exist or you don't have access." / "Page not found" + "Back to environments"                                                                                                                      |
-| Page crash      | `PageCrash` (`ErrorBoundary.jsx`)              | "Something went wrong." / "Reload the page to try again." + "Reload", "Back to environments"                                                                                                                                |
-| Before sign-in  | `FullScreenState logo loading title primary`   | Centered `max-w-100`, OpenPrime symbol: "Redirecting to sign in...", or "Couldn't reach the sign-in service" + "Try again"                                                                                                  |
+| State           | Component                                      | Look and copy                                                                                                                                                                           |
+| --------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| First-run empty | `EmptyState icon title description action`     | Dashed box `rounded-xl border border-dashed border-input px-6 py-12`, `size-11 rounded-xl bg-muted` tile, title `text-md`, one small action; `children` between the text and the action |
+| Filtered empty  | `EmptyState variant="filtered" onClearFilters` | "No results found" / "Try a different keyword or clear the filters." + "Clear filters" (`clearLabel` "Clear search")                                                                    |
+| Error           | `ErrorState thing message requestId onRetry`   | "Couldn't load <thing>.", the server message, "Error ID" with copy, secondary sm "Try again"; a polite status                                                                           |
+| Not found       | `NotFound thing title`                         | "This environment doesn't exist or you don't have access." / "Page not found" + "Back to environments"                                                                                  |
+| Page crash      | `PageCrash` (`ErrorBoundary.jsx`)              | "Something went wrong." / "Reload the page to try again." + "Reload", "Back to environments"                                                                                            |
+| Before sign-in  | `FullScreenState logo loading title primary`   | Centered `max-w-100`, OpenPrime symbol: "Redirecting to sign in...", or "Couldn't reach the sign-in service" + "Try again"                                                              |
 
 Skeletons: `ListPageSkeleton`, `DetailPageSkeleton`, `SettingsPageSkeleton tab` and
 `WizardPageSkeleton mode` (an edit that loads; the catalog wait on a wizard route), built from
@@ -898,21 +898,28 @@ wrap-anywhere`, so it moves to its own line before it breaks; when the preferenc
   the card in the region "Loading your setup steps"; if the environment list failed, the list's
   `ErrorState` ("environments", Try again) instead.
 - Setup panel (`GuideSetupPanel.jsx`, the Environments page, 4.2): while the guide is active and
-  there is no environment at all (a search or a filter without matches keeps its own state), the
-  first-run `EmptyState` becomes the guide's panel in the same place: the `Layers` tile, "Set up
-  your first environment", "Five short steps take you from here to infrastructure running in your
-  AWS account.", then (the EmptyState's `children`) a `max-w-xs` left-aligned checklist: "Step N of
-  5" (`text-xs` muted, `tabular-nums`) over the five titles in an `ol` "Setup steps", rows `min-h-7
+  there is no environment at all (a search or a filter without matches keeps its own state), a card
+  under the first-run `EmptyState`. The empty state keeps "No environments yet" and its "New
+  environment", now secondary, and adds "New here? Start with the steps below." to its sentence;
+  the panel holds the page's one primary. The card is the Get started page's (`rounded-xl bg-card
+ring-1 ring-border ring-inset`, a `section` named by its h2): a header row `border-b px-3.5 py-3`
+  with the label "Get started" (`text-md font-semibold`, not a heading: the sidebar card is the
+  region "Get started") and "N% done" with the 16 px `ProgressRing` on the
+  right, then a body `p-3.5` (`p-5` from a 42 rem wide card, `@[42rem]`) in two columns from 42 rem
+  (`gap-8`, stacked with `gap-5` below): on the left "Step N of 5" (`text-xs` muted,
+  `tabular-nums`), the h2 "Set up your first environment" (`text-base font-medium`), "Five short
+  steps take you from here to infrastructure running in your AWS account." (`max-w-sm text-sm`
+  muted) and the actions; on the right the five titles in an `ol` "Setup steps", rows `min-h-7
 gap-2 rounded-lg px-2 py-1 text-sm` with the card's 16 px markers; the current one `bg-accent
 font-medium text-foreground` with `aria-current="step"`, the others muted, done ones struck
-  through; a locked row adds "Do step N first: <title>." in an `sr-only` span. Read only: the one action is the primary `sm` "Start step N: <start>"
-  (`STEPS[step].start`: "Connect AWS", "Create a repository", "Create environment"), which runs the
-  current step's click, next to a secondary `sm` link "View all steps" to `/get-started`. The
-  header has no "New environment" while it shows, as with the empty state (the sidebar, the top bar
-  while the sidebar is hidden and the palette keep it). The guide reads its preferences and
-  credentials after the list: until it is ready the list's skeleton stays, so "No environments
-  yet" never flashes first. Aura does not greet over the panel. Without a running guide, the
-  first-run `EmptyState` as before.
+  through; a locked row adds "Do step N first: <title>." in an `sr-only` span. Read only: the one
+  action is the primary `sm` "Start step N: <start>" (`STEPS[step].start`: "Connect AWS", "Create a
+  repository", "Create environment"), which runs the current step's click, next to a secondary `sm`
+  link "View all steps" to `/get-started`. The header has no "New environment" while it shows, as
+  with the empty state alone. The guide reads its preferences and credentials after the list:
+  until it is ready the list's skeleton stays, so the empty state never shows without the panel
+  first. Aura does not greet over the panel. Without a running guide, the first-run `EmptyState`
+  as before, its "New environment" primary.
 - Highlight (`GuideSpotlight.jsx`, driven by `GuideHost`; Langdock's tour): `showWhere(from, path)`
   waits until `path` is on screen and has the step's tour points (`tourPoints`: the current step's
   points on this page, step 2's three on `/get-started`, step 1's "Click Add credentials" on
@@ -1153,4 +1160,7 @@ stack. Visual check: `npm run dev:mock` (MSW fixtures, mock auth, the runtime ca
 `.env.mock`, port 3000); open every route you touched in light and dark at 390, 768, 1280 and 1536 px,
 with the sidebar shown and hidden, next to a neighbor page of the same pattern, and walk every state:
 loading, first run, filtered, error with Error ID, not found, pending and failed jobs, disabled with a
-reason, unsaved changes and the leave guard.
+reason, unsaved changes and the leave guard. The setup guide (6.4a) has its own starting points
+in mock mode: `?mock=step1` (or `?mock=empty`) to `?mock=step5` open the app at that step with the
+ones before it done, `?mock=done` with all five done; what you create there is kept until the next
+`?mock=` (`src/mocks/handlers.js`).
