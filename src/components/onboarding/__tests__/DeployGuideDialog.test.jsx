@@ -2,6 +2,8 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 import DeployGuideDialog from "../DeployGuideDialog";
 import { generateSshKeyPair } from "../../../utils/sshKeyPair";
+import { ToastProvider } from "../../../contexts/ToastContext";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 vi.mock("../../../utils/sshKeyPair", () => ({ generateSshKeyPair: vi.fn() }));
 
@@ -18,6 +20,14 @@ beforeEach(() => {
   });
 });
 
+// The copy buttons carry tooltips; a failed copy toasts. As a wrapper, the
+// providers stay around on rerender.
+const Providers = ({ children }) => (
+  <ToastProvider>
+    <TooltipProvider>{children}</TooltipProvider>
+  </ToastProvider>
+);
+
 const renderDialog = (props = {}) =>
   render(
     <DeployGuideDialog
@@ -27,6 +37,7 @@ const renderDialog = (props = {}) =>
       onDone={vi.fn()}
       {...props}
     />,
+    { wrapper: Providers },
   );
 
 const link = (name) => screen.getByRole("link", { name });
@@ -118,9 +129,11 @@ describe("DeployGuideDialog", () => {
       target: { value: "AKIAIOSFODNN7EXAMPLE" },
     });
 
-    expect(
-      screen.getByText(/That is not the line the command prints/),
-    ).toBeInTheDocument();
+    const error = screen.getByRole("alert");
+    expect(error).toHaveTextContent(/That is not the line the command prints/);
+    const field = screen.getByLabelText(/Paste the line the AWS command/);
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveAccessibleDescription(error.textContent);
   });
 
   it("creates the read-only Argo CD key and fills its secret", async () => {
