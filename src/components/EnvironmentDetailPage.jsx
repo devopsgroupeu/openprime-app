@@ -438,7 +438,6 @@ function EnvironmentDetail({ id, onDelete, onEnvironmentChange }) {
           onEnvironmentUpdate={setEnvironment}
           editHref={`${basePath}/edit`}
           onDelete={() => setShowDeleteModal(true)}
-          busy={Boolean(running)}
         />
       )}
 

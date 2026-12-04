@@ -12,12 +12,12 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 
-// Azure and Google Cloud are on the roadmap (D-9): they cannot be picked, but
-// a stored one still shows as the current value. On-premises stays selectable.
+// As on main, every provider can be the default (the wizard does not read
+// it; its own provider cards follow D-9).
 const PROVIDERS = [
   { value: "aws", label: "AWS" },
-  { value: "azure", label: "Azure (Roadmap)", disabled: true },
-  { value: "gcp", label: "Google Cloud (Roadmap)", disabled: true },
+  { value: "azure", label: "Azure" },
+  { value: "gcp", label: "Google Cloud" },
   { value: "onpremise", label: "On-premises" },
 ];
 
@@ -79,7 +79,7 @@ const PreferencesTab = ({
         />
         <SettingsRow
           title="Default region"
-          description="Pre-filled in the wizard. You can change it per environment."
+          description="Saved with your preferences. Each environment picks its own region."
           controlId="settings-default-region"
           control={
             <NativeSelect

@@ -100,8 +100,9 @@ describe("BasicConfigStep", () => {
     }
   });
 
-  // A name typed for an existing bucket is not the bucket to create.
-  it("drops a typed bucket name when the user goes back to a new bucket", () => {
+  // As on main: switching the mode keeps the name, so a save without
+  // Create backend does not store an empty bucket.
+  it("keeps a typed bucket name when the user switches the bucket mode", () => {
     renderStep();
     fireEvent.click(screen.getByRole("switch", { name: /state backend/i }));
     fireEvent.click(
@@ -115,7 +116,7 @@ describe("BasicConfigStep", () => {
     fireEvent.click(
       screen.getByRole("radio", { name: /Use an existing bucket/ }),
     );
-    expect(screen.getByLabelText("Bucket name")).toHaveValue("");
+    expect(screen.getByLabelText("Bucket name")).toHaveValue("my-state");
   });
 
   // The bucket the environment has: Change offers another one, Cancel goes

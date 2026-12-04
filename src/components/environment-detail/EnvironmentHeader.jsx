@@ -152,7 +152,6 @@ const EnvironmentHeader = ({
       icon: Trash2,
       destructive: true,
       onSelect: onDelete,
-      disabled: busy,
     },
   ];
 

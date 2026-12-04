@@ -45,7 +45,6 @@ import { validateEnvironmentConfig } from "../utils/configValidator";
 import { basicFieldErrors, deliveryGaps } from "./wizard-page/basicErrors";
 import authService from "../services/authService";
 import { normalizeEnvironment } from "../utils/environmentShape";
-import { withoutChartValues } from "../utils/helmValues";
 import { useToast } from "../contexts/ToastContext";
 import { useAuth } from "../contexts/AuthContext";
 import {
@@ -471,12 +470,11 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
       return;
     }
     setIsLoading(true);
-    // OpenPrime keeps no Helm values text (D-7): an environment stored with
-    // one by an earlier client is saved without it.
-    const services = withoutChartValues(newEnv.services);
+    // As on main, the services go as they are: the wizard writes no Helm
+    // values text (D-7), and one stored by an earlier client stays.
     try {
       if (isEditMode) {
-        await onUpdateEnvironment({ ...newEnv, ...(services && { services }) });
+        await onUpdateEnvironment({ ...newEnv });
         success(`Saved changes to ${newEnv.name}.`, { duration: 4000 });
         navigate(`/environments/${id}`);
       } else {
@@ -486,7 +484,7 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
           provider: newEnv.provider,
           region: newEnv.region,
           domain: newEnv.domain || null,
-          services: services || {},
+          services: newEnv.services || {},
           terraformBackend: newEnv.terraformBackend || null,
           gitRepository: newEnv.gitRepository || null,
           cloudCredentialId: newEnv.cloudCredentialId || null,

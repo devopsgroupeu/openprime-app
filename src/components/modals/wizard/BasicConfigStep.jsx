@@ -156,10 +156,10 @@ const BasicConfigStep = ({
       terraformBackend: { ...newEnv.terraformBackend, bucketName },
     });
 
-  // A name typed for an existing bucket is not the bucket to create.
+  // As on main, the mode only switches: a typed or saved bucket name stays
+  // until Create backend replaces it, so saving without creating keeps it.
   const chooseExistingBucket = (existing) => {
     setUseExistingBucket(existing);
-    if (!existing && !backendCreated) setBucketName("");
   };
 
   const changeBucket = () => {

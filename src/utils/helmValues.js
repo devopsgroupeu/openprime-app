@@ -1,6 +1,7 @@
 // A chart's custom values. OpenPrime does not keep their YAML text yet (D-7,
 // D-8): as on main, the values dialog only marks the chart
-// `customValues: true`, and no `values` text is ever sent or saved.
+// `customValues: true` and writes no `values` text; the wizard saves the
+// services as they are, as main does.
 
 /** The entry the values dialog saves: marked as having custom values. */
 export const withCustomValues = (entry) => {
@@ -19,9 +20,8 @@ const withoutValues = (helmCharts) =>
   );
 
 /**
- * `services` with every chart entry's `values` text left out: what the
- * wizard creates and saves, and what Aura gets. An environment stored with a
- * text (by an earlier client) loses it on its next save. Entries without one
+ * `services` with every chart entry's `values` text left out: what Aura
+ * gets (the backend reads only which charts are on). Entries without one
  * serialize exactly as before.
  */
 export const withoutChartValues = (services) => {

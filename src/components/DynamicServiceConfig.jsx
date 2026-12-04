@@ -138,11 +138,10 @@ const DynamicServiceConfig = ({
                   size="icon-sm"
                   aria-label={askLabel}
                   onClick={() => onAskAI?.(serviceName, name)}
-                  // Below md the Aura panel's prompts stand in for it; from
-                  // md on it shows on the row's hover or focus (always on
-                  // touch).
+                  // As on main, every width offers it: it shows on the row's
+                  // hover or focus, and always on touch.
                   className={cn(
-                    "opacity-0 transition-opacity duration-(--dur-fast) max-md:hidden",
+                    "opacity-0 transition-opacity duration-(--dur-fast)",
                     "group-focus-within/service:opacity-100 group-hover/service:opacity-100 pointer-coarse:opacity-100",
                   )}
                 >

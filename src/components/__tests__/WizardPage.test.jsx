@@ -1670,8 +1670,8 @@ describe("WizardPage", () => {
       expect(charts.loki).toEqual({ enabled: true, customValues: false });
     });
 
-    // A draft written while the branch kept the text still has it.
-    it("creates without a values text a draft holds", async () => {
+    // As on main, the services go as the draft holds them.
+    it("creates with the values text a draft holds, as main", async () => {
       localStorage.clear();
       const env = createEmptyEnvironment("aws");
       env.name = "half";
@@ -1693,10 +1693,10 @@ describe("WizardPage", () => {
       expect(
         onCreateEnvironment.mock.calls[0][0].services.eks.helmCharts
           .prometheusStack,
-      ).toEqual({ enabled: true, customValues: true });
+      ).toEqual({ enabled: true, customValues: true, values: VALUES });
     });
 
-    it("marks a chart in edit mode and saves without a stored values text", async () => {
+    it("marks a chart in edit mode and keeps a stored values text, as main", async () => {
       serveStoredValues(VALUES);
       const onUpdateEnvironment = vi.fn().mockResolvedValue({ id: "env-001" });
       renderWizardEdit(onUpdateEnvironment);
@@ -1741,6 +1741,7 @@ describe("WizardPage", () => {
       expect(charts.certManager).toEqual({
         ...stored.certManager,
         customValues: true,
+        values: VALUES,
       });
     });
 

@@ -87,31 +87,27 @@ describe("PreferencesTab provider change", () => {
   });
 });
 
-// D-9: Azure and Google Cloud are on the roadmap. Unlike On-premises (OP-271
-// above) they cannot be picked, but a stored one still shows as the current
-// value instead of AWS.
-describe("PreferencesTab roadmap providers", () => {
-  it("offers Azure and Google Cloud only as disabled roadmap options", () => {
+// As on main, Azure and Google Cloud can be picked as the default provider
+// (the wizard's provider cards are where D-9 applies), and a stored one shows.
+describe("PreferencesTab providers", () => {
+  it("offers every provider as a default, as main", () => {
     const { provider } = renderTab({ defaultProvider: "aws" });
     const option = (name) => within(provider).getByRole("option", { name });
 
-    expect(option("Azure (Roadmap)")).toBeDisabled();
-    expect(option("Google Cloud (Roadmap)")).toBeDisabled();
+    expect(option("Azure")).toBeEnabled();
+    expect(option("Google Cloud")).toBeEnabled();
     expect(option("AWS")).toBeEnabled();
     expect(option("On-premises")).toBeEnabled();
   });
 
   it.each([
-    ["azure", "Azure (Roadmap)", "East US"],
-    ["gcp", "Google Cloud (Roadmap)", "US Central (Iowa)"],
-  ])(
-    "still shows a stored %s as the current provider",
-    (stored, label, region) => {
-      const { provider, regionLabels } = renderTab({ defaultProvider: stored });
+    ["azure", "Azure", "East US"],
+    ["gcp", "Google Cloud", "US Central (Iowa)"],
+  ])("shows a stored %s as the current provider", (stored, label, region) => {
+    const { provider, regionLabels } = renderTab({ defaultProvider: stored });
 
-      expect(provider).toHaveValue(stored);
-      expect(provider).toHaveDisplayValue(label);
-      expect(regionLabels()).toContain(region);
-    },
-  );
+    expect(provider).toHaveValue(stored);
+    expect(provider).toHaveDisplayValue(label);
+    expect(regionLabels()).toContain(region);
+  });
 });

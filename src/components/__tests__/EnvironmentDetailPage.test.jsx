@@ -1087,7 +1087,9 @@ const openMore = async (name) => {
 };
 
 describe("EnvironmentDetailPage header actions", () => {
-  it("keeps Delete disabled while a job runs", async () => {
+  // As on main: Delete stays available while a job runs (the backend takes
+  // it and drops the job with the environment).
+  it("keeps Delete available while a job runs, as main", async () => {
     server.use(
       http.get("*/jobs/:jobId", ({ params }) =>
         HttpResponse.json({ id: params.jobId, status: "running" }),
@@ -1100,7 +1102,7 @@ describe("EnvironmentDetailPage header actions", () => {
     const menu = await openMore("demo-prod");
     expect(
       within(menu).getByRole("menuitem", { name: "Delete environment" }),
-    ).toHaveAttribute("data-disabled");
+    ).not.toHaveAttribute("data-disabled");
     fireEvent.keyDown(menu, { key: "Escape" });
 
     // The Configuration tab's Danger zone is the same action.
@@ -1109,8 +1111,7 @@ describe("EnvironmentDetailPage header actions", () => {
     const button = within(danger).getByRole("button", {
       name: "Delete environment",
     });
-    expect(button).toBeDisabled();
-    expect(button).toHaveAccessibleDescription("Wait for the job to finish.");
+    expect(button).toBeEnabled();
     unmount();
   });
 

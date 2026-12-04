@@ -279,7 +279,8 @@ describe("HelmChartsStep custom values", () => {
   });
 
   // An entry stored with a text by an earlier client loses it on Save.
-  it("drops a stored values text when it marks the chart", async () => {
+  // As on main: marking the chart keeps its other keys, a stored text too.
+  it("keeps a stored values text when it marks the chart, as main", async () => {
     const charts = renderCharts({
       prometheusStack: {
         enabled: true,
@@ -295,6 +296,7 @@ describe("HelmChartsStep custom values", () => {
     expect(charts().prometheusStack).toEqual({
       enabled: true,
       customValues: true,
+      values: "grafana:\n  replicas: 2",
     });
   });
 

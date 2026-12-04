@@ -6,7 +6,6 @@ import { useState } from "react";
 import { ChevronRight, FileCode } from "lucide-react";
 import { getHelmChartsByCategory } from "../config/helmChartsConfig";
 import { chartLogo, chartLogos } from "../config/logos";
-import { withCustomValues } from "../utils/helmValues";
 import HelmValuesDialog from "./modals/wizard/HelmValuesDialog";
 import { LogoTile } from "@/components/shared/logo-tile";
 import { Badge } from "@/components/ui/badge";
@@ -168,7 +167,8 @@ const HelmChartsSelector = ({ value = {}, onChange, k8sServiceName }) => {
         onSave={() =>
           onChange({
             ...value,
-            [editing.key]: withCustomValues(value[editing.key]),
+            // As on main: the chart is marked, its other keys stay.
+            [editing.key]: { ...value[editing.key], customValues: true },
           })
         }
       />

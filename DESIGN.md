@@ -615,9 +615,9 @@ Skeletons: `ListPageSkeleton`, `DetailPageSkeleton`, `SettingsPageSkeleton tab` 
 - Header: "Generate repository" (`Download`), secondary "Push to git" (`GitBranch`), "Edit"
   (`Pencil`); primary per D-11. Without a git URL, Push is disabled with "Add a git repository in
   Edit > Basics to push." (tooltip, or `hint` in the menu). Menu: job actions below lg, Copy
-  environment ID, Copy link, Delete environment (disabled while a job runs). While the setup guide
-  is at its push step, Push to git and Edit stay buttons at every width (as on main) and leave the
-  menu, so the guide's highlight can ring them.
+  environment ID, Copy link, Delete environment (as on main, also while a job runs). While the
+  setup guide is at its push step, Push to git and Edit stay buttons at every width (as on main)
+  and leave the menu, so the guide's highlight can ring them.
 - Jobs: `POST /environments/:id/generate` or `/push` with `X-Async-Jobs: true`, then poll
   `/jobs/:jobId` (2 s, 5 s, then 10 s). While one runs every job button is disabled, the label reads
   "Generating..." or "Pushing..." and the status Processing; afterwards the page re-reads the
@@ -657,7 +657,8 @@ Skeletons: `ListPageSkeleton`, `DetailPageSkeleton`, `SettingsPageSkeleton tab` 
 - Services (`modals/wizard/ServicesConfigStep.jsx`, `DynamicServiceConfig.jsx`): search, "N of M
   enabled", a "Service actions" menu (Enable all, Disable all), category `FilterTabs`, a
   `SettingsSection` per category. Row: `ServiceIcon`, name (a stretched trigger once on), "Needs
-  <service>" or "Needs attention", one line, "Ask Aura about <service>" (from md, on hover or focus),
+  <service>" or "Needs attention", one line, "Ask Aura about <service>"
+  (at every width, as on main; on hover or focus, always on touch),
   `Switch`, chevron. Switching on opens the row; the first row with a problem opens on entry.
 - "Start with a template" cards show while nothing is enabled and no filter is set ("VPC and EKS",
   "Basic stack"; Helm: "Monitoring stack", "Ingress stack"). Applying one turns on only what the
@@ -1041,9 +1042,9 @@ text-popover-foreground shadow-lg`, 288 px wide (less when the area is narrower)
   Default region (`NativeSelect`; as on main, the wizard does not read it). The region select shows what
   Save sends: a provider change keeps a region the provider lists, else takes the saved region on
   the saved provider or the provider's default region, and a stored region its provider does not
-  list loads as that default. The provider list is AWS, On-premises (selectable, OP-271) and the
-  disabled "Azure (Roadmap)" and "Google Cloud (Roadmap)" (D-9), which still show as the current
-  value when stored. They are drafts with one `SaveBar` on every settings tab that saves both; off
+  list loads as that default. As on main, every provider is selectable: AWS, Azure, Google
+  Cloud and On-premises (OP-271); D-9 applies to the wizard's provider cards, not this default.
+  They are drafts with one `SaveBar` on every settings tab that saves both; off
   the edited tab it reads "Unsaved changes in Account" (or "in Account and Preferences"). The
   profile saves as typed, empty names and email included (the backend takes them); Save only
   checks a changed, non-empty email ("Enter a valid email address."), opens Account and focuses

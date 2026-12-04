@@ -282,6 +282,7 @@ describe("ServicesConfigStep", () => {
   // jsdom applies no media queries, so the responsive recipe is pinned: two
   // lines of description below md, the row's Aura button only on hover or
   // focus there and up (the Aura panel's prompts cover phones).
+  // As on main, Ask Aura is offered at every width.
   it("gives the description room on phones and shows Aura on hover", () => {
     renderStep();
     expect(
@@ -291,8 +292,12 @@ describe("ServicesConfigStep", () => {
       screen.getByRole("button", {
         name: "Ask Aura about Virtual Private Cloud (VPC)",
       }),
+    ).not.toHaveClass("max-md:hidden");
+    expect(
+      screen.getByRole("button", {
+        name: "Ask Aura about Virtual Private Cloud (VPC)",
+      }),
     ).toHaveClass(
-      "max-md:hidden",
       "opacity-0",
       "group-hover/service:opacity-100",
       "group-focus-within/service:opacity-100",
