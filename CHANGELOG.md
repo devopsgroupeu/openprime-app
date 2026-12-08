@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.0](https://github.com/devopsgroupeu/openprime-app/compare/v1.27.5...v2.0.0) (2026-12-08)
+
+### ⚠ BREAKING CHANGES
+
+* **ui:** the whole UI moves to the openprime-ai shell and design system; navigation, settings layout and the wizard look and behave differently
+
+### 🚀 Features
+
+* **ui:** redesign the app on the openprime-ai shell and design system ([#114](https://github.com/devopsgroupeu/openprime-app/issues/114)) ([6ab7d80](https://github.com/devopsgroupeu/openprime-app/commit/6ab7d807a83d38f8f9c9c7f65a960781fd82a77b))
+
 ## [1.27.5](https://github.com/devopsgroupeu/openprime-app/compare/v1.27.4...v1.27.5) (2026-12-08)
 
 ### 🐛 Bug Fixes
