@@ -25,7 +25,9 @@ FROM nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667
 #            CVE-2026-86138..86143, fixed in 2.13.9-r5
 #   libxslt: CVE-2026-9947, CVE-2026-87636, CVE-2026-125350, fixed in 1.1.43-r4
 #   libcrypto3/libssl3: CVE-2026-124709, fixed in 3.5.9-r2
-RUN apk upgrade --no-cache libxml2 libxslt libcrypto3 libssl3
+#   busybox/busybox-binsh/ssl_client: CVE-2026-140044, fixed in 1.37.0-r32
+RUN apk upgrade --no-cache libxml2 libxslt libcrypto3 libssl3 \
+    busybox busybox-binsh ssl_client
 
 # Non-root user with a fixed UID/GID 1000, matching runAsUser/fsGroup in the
 # chart (H97). The image's own "nginx" user (uid 101) is left in place but unused.
