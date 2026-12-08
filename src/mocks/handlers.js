@@ -1,24 +1,68 @@
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { environments, credentials, currentUser } from "./fixtures";
 
 // Wildcard origins (`*/...`) so handlers match regardless of the configured API base URL.
 import catalog from "./catalog.json";
 
+const MOCK_ANSWER =
+  '(mock answer) One NAT gateway per availability zone keeps private subnets online when a zone fails. A single shared gateway costs less, which is fine for development.\n\n```json\n{"natGateway": "ONE_PER_AZ"}\n```';
+
 // Walkthrough mode: open the app with ?mock=empty to start with no environments
 // and no credentials and keep whatever you create (sessionStorage, so a reload
 // keeps it and ?mock=empty starts over). It exists to walk the onboarding guide
 // end to end. Without the flag the fixtures are served exactly as before.
+//
+// ?mock=step1 (the same as empty) to ?mock=step5 start at that step of the
+// setup guide, with the steps before it done as a user would have done them:
+// an AWS key (step 2), the repository address saved (step 3), an environment
+// with that repository (step 4), pushed (step 5). ?mock=done has all five
+// done (the guide is gone). Only the AWS key itself is missing: it lives in
+// the page's memory, so step 5's deployment guide cannot fill it in (as
+// after a reload).
 const WALKTHROUGH_KEY = "openprime-mock-walkthrough";
+const SCENARIOS = {
+  empty: 1,
+  step1: 1,
+  step2: 2,
+  step3: 3,
+  step4: 4,
+  step5: 5,
+  done: 6,
+};
+export const walkthroughSeed = (scenario) => {
+  const step = SCENARIOS[scenario];
+  if (!step) return null;
+  const [first] = environments;
+  const repoUrl = first.git_repository.url;
+  // Created in the wizard (step 3), not generated or pushed yet.
+  const created = {
+    ...first,
+    status: "pending",
+    last_generate_at: null,
+    last_generate_status: null,
+    last_generate_error: null,
+    last_push_at: null,
+    last_push_status: null,
+    last_push_error: null,
+    last_push_commit: null,
+  };
+  return {
+    environments: step >= 5 ? [first] : step === 4 ? [created] : [],
+    credentials: step >= 2 ? [credentials[0]] : [],
+    preferences:
+      step >= 3
+        ? { onboarding: { repoUrl, ...(step > 5 && { deployed: true }) } }
+        : {},
+    seq: 0,
+  };
+};
 const walkthrough = (() => {
   if (typeof window === "undefined") return null;
   try {
-    if (new URLSearchParams(window.location.search).get("mock") === "empty") {
-      const fresh = {
-        environments: [],
-        credentials: [],
-        preferences: {},
-        seq: 0,
-      };
+    const fresh = walkthroughSeed(
+      new URLSearchParams(window.location.search).get("mock"),
+    );
+    if (fresh) {
       sessionStorage.setItem(WALKTHROUGH_KEY, JSON.stringify(fresh));
       // Start over once. Left in the address, any reload (the dev server
       // reloads on every code change) would wipe what was created since.
@@ -40,24 +84,54 @@ const saveWalkthrough = () => {
     // Storage blocked: the walkthrough still works until the next reload.
   }
 };
-const envList = () => (walkthrough ? walkthrough.environments : environments);
+const now = () => new Date().toISOString();
+
+// The environments as the backend's database would have them: the fixtures
+// (none in the walkthrough), then what the session created, edited and
+// deleted and what finished jobs stored on them (jobService.persistOutcome and
+// the lifecycle status). The list reloads whenever it opens, so it must read
+// them back. Kept until a reload (in the walkthrough, in sessionStorage);
+// tests reset it.
+const initialEnvironments = () =>
+  walkthrough ? walkthrough.environments : environments;
+let stored = initialEnvironments();
+let created = 0;
+// Stored and merged one level deep like the backend, so the setup guide's
+// ticks survive a reload. Outside the walkthrough a copy, so tests cannot
+// change the fixture for each other.
+let fixturePreferences = { ...currentUser.preferences };
+export const resetMockState = () => {
+  stored = initialEnvironments();
+  created = 0;
+  fixturePreferences = { ...currentUser.preferences };
+};
+const setStored = (next) => {
+  stored = next;
+  if (walkthrough) {
+    walkthrough.environments = next;
+    saveWalkthrough();
+  }
+};
+const findStored = (id) => stored.find((env) => env.id === id);
+const store = (env) => {
+  setStored(stored.map((e) => (e.id === env.id ? env : e)));
+  return env;
+};
+const credList = () => (walkthrough ? walkthrough.credentials : credentials);
+const prefs = () =>
+  walkthrough ? (walkthrough.preferences ||= {}) : fixturePreferences;
 
 // A repository the way the API sends it back: never the deploy key, but
 // whether one is set and its fingerprint (backend utils/sshKey.js). A blank key
-// on an update keeps the stored one, as on the server.
+// keeps the stored one, as on the server, or the one the request says is set.
 const mockFingerprint = (key) => {
   let hash = 0;
   for (const char of key) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   return `SHA256:mock${hash.toString(36)}`;
 };
-const redactGit = (submitted, stored) => {
+const redactGit = (submitted, previous) => {
   if (!submitted) return submitted;
-  const {
-    sshKey,
-    sshKeyConfigured: _c,
-    sshKeyFingerprint: _f,
-    ...rest
-  } = submitted;
+  const { sshKey, sshKeyConfigured, sshKeyFingerprint, ...rest } = submitted;
   return sshKey?.trim()
     ? {
         ...rest,
@@ -66,18 +140,38 @@ const redactGit = (submitted, stored) => {
       }
     : {
         ...rest,
-        sshKeyConfigured: Boolean(stored?.sshKeyConfigured),
-        sshKeyFingerprint: stored?.sshKeyFingerprint ?? null,
+        sshKeyConfigured: Boolean(
+          previous?.sshKeyConfigured || sshKeyConfigured,
+        ),
+        sshKeyFingerprint:
+          previous?.sshKeyFingerprint ?? sshKeyFingerprint ?? null,
       };
 };
-const credList = () => (walkthrough ? walkthrough.credentials : credentials);
-// Stored and merged one level deep like the backend, so the setup guide's
-// ticks survive a reload. Outside the walkthrough a copy, so tests in one file
-// cannot change the fixture for another.
-const fixturePreferences = { ...currentUser.preferences };
-const prefs = () =>
-  walkthrough ? (walkthrough.preferences ||= {}) : fixturePreferences;
-const now = () => new Date().toISOString();
+
+// The wizard writes camelCase; the API answers snake_case and never sends the
+// deploy key back, only whether one is set (Environment.toJSON).
+const SNAKE = {
+  globalPrefix: "global_prefix",
+  terraformBackend: "terraform_backend",
+  gitRepository: "git_repository",
+  cloudCredentialId: "cloud_credential_id",
+  stateKey: "state_key",
+};
+const asStored = (body, previous) =>
+  Object.fromEntries(
+    Object.entries(body).map(([key, value]) =>
+      key === "gitRepository"
+        ? ["git_repository", redactGit(value, previous?.git_repository)]
+        : [SNAKE[key] ?? key, value],
+    ),
+  );
+
+// Job ids carry their kind and environment: job-<kind>-<environment id>.
+const jobOf = (jobId) => {
+  const [, kind, environmentId] =
+    /^job-(generate|push)-(.+)$/.exec(jobId) ?? [];
+  return { kind: kind ?? "generate", environmentId };
+};
 
 export const handlers = [
   // The real catalog, extracted from the templates repo. Mock mode is the only
@@ -118,55 +212,43 @@ export const handlers = [
   }),
 
   // --- Environments ---
-  http.get("*/environments", () => HttpResponse.json(envList())),
+  http.get("*/environments", () => HttpResponse.json(stored)),
   http.get("*/environments/:id", ({ params }) => {
-    const env = envList().find((e) => e.id === params.id);
+    const env = findStored(params.id);
     return env
       ? HttpResponse.json(env)
       : new HttpResponse(null, { status: 404 });
   }),
   http.post("*/environments", async ({ request }) => {
-    const body = await request.json();
-    if (!walkthrough) {
-      return HttpResponse.json(
-        { id: "env-new", status: "pending", ...body },
-        { status: 201 },
-      );
-    }
+    const at = now();
     const env = {
-      ...body,
-      gitRepository: redactGit(body.gitRepository),
-      id: `env-${++walkthrough.seq}`,
+      ...asStored(await request.json()),
+      // The walkthrough's counter outlives a reload, so its ids stay unique.
+      id: walkthrough ? `env-${++walkthrough.seq}` : `env-new-${++created}`,
       status: "pending",
-      created_at: now(),
-      updated_at: now(),
+      created_at: at,
+      updated_at: at,
     };
-    walkthrough.environments.unshift(env);
-    saveWalkthrough();
+    setStored([env, ...stored]);
     return HttpResponse.json(env, { status: 201 });
   }),
   http.put("*/environments/:id", async ({ request, params }) => {
-    const body = await request.json();
-    const env = walkthrough?.environments.find((e) => e.id === params.id);
-    if (!env) return HttpResponse.json({ id: params.id, ...body });
-    Object.assign(env, body, {
-      gitRepository: redactGit(body.gitRepository, env.gitRepository),
-      id: params.id,
-      updated_at: now(),
-    });
-    saveWalkthrough();
-    return HttpResponse.json(env);
+    const env = findStored(params.id);
+    if (!env) return new HttpResponse(null, { status: 404 });
+    return HttpResponse.json(
+      store({
+        ...env,
+        ...asStored(await request.json(), env),
+        id: env.id,
+        updated_at: now(),
+      }),
+    );
   }),
   http.delete("*/environments/:id", ({ params }) => {
-    if (walkthrough) {
-      walkthrough.environments = walkthrough.environments.filter(
-        (e) => e.id !== params.id,
-      );
-      saveWalkthrough();
-    }
+    setStored(stored.filter((env) => env.id !== params.id));
     return HttpResponse.json({ success: true });
   }),
-  // Shaped like the API's answer: the wizard reads data.bucketName, named
+  // Shaped like the backend's 201: the wizard reads data.bucketName, named
   // <account id>-terraform-<environment> (backend environmentController).
   http.post("*/environments/terraform-backend/create", async ({ request }) => {
     const body = await request.json();
@@ -191,28 +273,39 @@ export const handlers = [
   }),
   // Async job model: enqueue returns 202 + jobId, UI polls /jobs/:jobId,
   // then downloads the artifact for generate jobs.
-  http.post("*/environments/:id/generate", () =>
+  http.post("*/environments/:id/generate", ({ params }) =>
     HttpResponse.json(
-      { jobId: "job-gen-1", type: "generate", status: "queued" },
+      {
+        jobId: `job-generate-${params.id}`,
+        type: "generate",
+        status: "queued",
+      },
       { status: 202 },
     ),
   ),
-  http.post("*/environments/:id/push", ({ params }) => {
-    const env = walkthrough?.environments.find((e) => e.id === params.id);
-    if (env) {
-      Object.assign(env, {
-        last_push_status: "succeeded",
-        last_push_at: now(),
-      });
-      saveWalkthrough();
-    }
-    return HttpResponse.json(
-      { jobId: "job-push-1", type: "push", status: "queued" },
+  // The poll below stores the push on the environment (last_push_status
+  // "succeeded"), which is what ticks the setup guide's push step.
+  http.post("*/environments/:id/push", ({ params }) =>
+    HttpResponse.json(
+      { jobId: `job-push-${params.id}`, type: "push", status: "queued" },
       { status: 202 },
-    );
-  }),
+    ),
+  ),
   http.get("*/jobs/:jobId", ({ params }) => {
-    const isPush = String(params.jobId).includes("push");
+    const { kind, environmentId } = jobOf(String(params.jobId));
+    const isPush = kind === "push";
+    const env = findStored(environmentId);
+    if (env) {
+      const at = now();
+      store({
+        ...env,
+        status: "running",
+        [`last_${kind}_at`]: at,
+        [`last_${kind}_status`]: "succeeded",
+        [`last_${kind}_error`]: null,
+        updated_at: at,
+      });
+    }
     return HttpResponse.json({
       id: params.jobId,
       type: isPush ? "push" : "generate",
@@ -241,12 +334,19 @@ export const handlers = [
   http.get("*/cloud-credentials", () =>
     HttpResponse.json({ credentials: credList() }),
   ),
-  // Wrapped like the API's answer; Settings reads response.credential.
+  // Same envelope as the backend: the edit dialog reads `credential`.
   http.get("*/cloud-credentials/:id", ({ params }) =>
     HttpResponse.json({
       credential: credList().find((c) => c.id === params.id) || credList()[0],
     }),
   ),
+  // Same shape as the backend: the environments that use this credential.
+  http.get("*/cloud-credentials/:id/usage", ({ params }) => {
+    const users = stored
+      .filter((env) => env.cloud_credential_id === params.id)
+      .map(({ id, name }) => ({ id, name }));
+    return HttpResponse.json({ count: users.length, environments: users });
+  }),
   http.post("*/cloud-credentials", async ({ request }) => {
     const body = await request.json();
     if (!walkthrough) {
@@ -281,10 +381,25 @@ export const handlers = [
     return HttpResponse.json({ success: true });
   }),
 
-  // --- AI assistant (non-streaming mock) ---
-  http.post("*/ai/chat", () =>
-    HttpResponse.json({
-      message: "(mock AI) This is a mocked assistant response.",
-    }),
-  ),
+  // --- AI assistant ---
+  // Streams like the backend: server-sent events with text chunks, then done.
+  http.post("*/ai/chat", async () => {
+    await delay(800);
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      async start(controller) {
+        for (const chunk of MOCK_ANSWER.match(/.{1,24}/gs)) {
+          controller.enqueue(
+            encoder.encode(`data: ${JSON.stringify({ chunk })}\n\n`),
+          );
+          await delay(40);
+        }
+        controller.enqueue(encoder.encode('data: {"done":true}\n\n'));
+        controller.close();
+      },
+    });
+    return new HttpResponse(stream, {
+      headers: { "Content-Type": "text/event-stream" },
+    });
+  }),
 ];
