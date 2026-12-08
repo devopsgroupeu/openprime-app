@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.27.5](https://github.com/devopsgroupeu/openprime-app/compare/v1.27.4...v1.27.5) (2026-12-08)
+
+### 🐛 Bug Fixes
+
+* **docker:** upgrade busybox for CVE-2026-140044 ([#129](https://github.com/devopsgroupeu/openprime-app/issues/129)) ([35f75ee](https://github.com/devopsgroupeu/openprime-app/commit/35f75ee81cefcbb3a4ab3fcf825e978543d29fe1))
+
 ## [1.27.4](https://github.com/devopsgroupeu/openprime-app/compare/v1.27.3...v1.27.4) (2026-12-01)
 
 ### 🏗️ Build System
