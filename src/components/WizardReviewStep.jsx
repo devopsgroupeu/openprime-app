@@ -90,10 +90,6 @@ const WizardReviewStep = ({
   const gitUrlSet = Boolean(newEnv.gitRepository?.url?.trim());
   // Switched off, git keeps its fields but is not used: Delivery leaves it out.
   const gitUsed = gitOn && gitUrlSet;
-  const sshKeySet = Boolean(
-    newEnv.gitRepository?.sshKey?.trim() ||
-    newEnv.gitRepository?.sshKeyConfigured,
-  );
   const terraformBackendEnabled = Boolean(newEnv.terraformBackend?.enabled);
   const bucketNameSet = Boolean(newEnv.terraformBackend?.bucketName?.trim());
 
@@ -106,12 +102,8 @@ const WizardReviewStep = ({
     gitOn &&
       !gitUrlSet &&
       (needsGitRepo
-        ? "Push to git and Helm charts stay unavailable until you add the repository URL."
-        : "Push to git stays unavailable until you add the repository URL."),
-    gitOn &&
-      gitUrlSet &&
-      !sshKeySet &&
-      "Push to git stays unavailable until you add a deploy key.",
+        ? "Push to git and Helm charts stay unavailable until you pick a repository."
+        : "Push to git stays unavailable until you pick a repository."),
     newEnv.provider === "aws" &&
       terraformBackendEnabled &&
       !bucketNameSet &&
@@ -302,9 +294,6 @@ const WizardReviewStep = ({
             <>
               <DetailRow label="Branch or revision">
                 <Value mono>{git.branch}</Value>
-              </DetailRow>
-              <DetailRow label="Deploy key">
-                <Value>{sshKeySet ? "Set" : ""}</Value>
               </DetailRow>
             </>
           ) : null}

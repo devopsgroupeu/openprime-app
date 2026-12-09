@@ -18,11 +18,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import WizardPage from "../WizardPage";
 import AppLayout from "../layout/AppLayout";
 import authService from "../../services/authService";
-import { generateSshKeyPair } from "../../utils/sshKeyPair";
 import { createEmptyEnvironment } from "../../config/environmentsConfig";
 import aiSymbol from "@/assets/openprime-ai-symbol-color.svg";
-
-vi.mock("../../utils/sshKeyPair", () => ({ generateSshKeyPair: vi.fn() }));
 
 // WizardPage is a page of the app shell (AppLayout, as in App): it needs
 // Theme (toasts)/Auth, Toast, Tooltip and a router (useParams/useNavigate). In
@@ -85,31 +82,20 @@ const renderWizardEdit = (onUpdateEnvironment) =>
 const stepHeading = (name) => screen.findByRole("heading", { level: 1, name });
 
 describe("WizardPage", () => {
-  it("submits the generated private key, never the public key", async () => {
+  // The repository comes from the GitHub App: the payload names it, and
+  // carries no address typed by hand and no deploy key.
+  it("submits the GitHub repository picked in the wizard, with no deploy key", async () => {
     localStorage.clear();
-    const pair = {
-      privateKey: "test-private-key-material",
-      publicKey: "ssh-rsa test-public-key-material",
-    };
-    generateSshKeyPair.mockResolvedValue(pair);
     const onCreateEnvironment = vi.fn().mockResolvedValue({ id: "env-new" });
     renderWizardCreate(onCreateEnvironment);
     await stepHeading("Basics");
     fireEvent.change(screen.getByPlaceholderText("e.g. production"), {
-      target: { value: "key-test" },
+      target: { value: "repo-test" },
     });
     fireEvent.click(screen.getByRole("switch", { name: /git repository/i }));
-    fireEvent.change(
-      screen.getByPlaceholderText("git@github.com:org/repo.git"),
-      {
-        target: { value: "git@github.com:example/infra.git" },
-      },
-    );
-    // Radix tabs activate on mouse down.
-    fireEvent.mouseDown(
-      screen.getByRole("tab", { name: "Generate in browser" }),
-    );
-    await screen.findByText("This generated key is selected for saving.");
+    const picker = await screen.findByRole("combobox", { name: "Repository" });
+    await within(picker).findByRole("option", { name: "openprime/demo-infra" });
+    fireEvent.change(picker, { target: { value: "openprime/demo-infra" } });
     for (let step = 0; step < 3; step += 1) {
       const next = screen.queryByRole("button", { name: /Continue/i });
       if (!next) break;
@@ -119,10 +105,17 @@ describe("WizardPage", () => {
       screen.getByRole("button", { name: /Create Environment/i }),
     );
     await waitFor(() => expect(onCreateEnvironment).toHaveBeenCalledTimes(1));
-    const payload = onCreateEnvironment.mock.calls[0][0];
-    expect(payload.gitRepository.sshKey).toBe(pair.privateKey);
-    expect(payload.gitRepository).not.toHaveProperty("publicKey");
-    expect(JSON.stringify(payload)).not.toContain(pair.publicKey);
+    const { gitRepository } = onCreateEnvironment.mock.calls[0][0];
+    expect(gitRepository).toMatchObject({
+      enabled: true,
+      provider: "github-app",
+      installationId: "inst-mock-1",
+      owner: "openprime",
+      name: "demo-infra",
+      url: "git@github.com:openprime/demo-infra.git",
+      branch: "main",
+    });
+    expect(gitRepository).not.toHaveProperty("sshKey");
     // The first and coldest test of the file: room for a loaded machine.
   }, 15000);
 
@@ -324,7 +317,7 @@ describe("WizardPage", () => {
     await stepHeading("Review");
     const warning = screen.getByText("Delivery is incomplete.").parentElement;
     expect(warning).toHaveTextContent(
-      "Push to git stays unavailable until you add the repository URL.",
+      "Push to git stays unavailable until you pick a repository.",
     );
     expect(screen.queryByText("Basics needs attention.")).toBeNull();
 
@@ -334,12 +327,14 @@ describe("WizardPage", () => {
       }),
     );
     await stepHeading("Basics");
-    const url = screen.getByLabelText("Repository URL");
-    expect(url).toHaveAttribute("aria-invalid", "true");
-    expect(url).toHaveAccessibleDescription(
-      "Enter the repository URL or switch this off.",
+    const picker = await screen.findByRole("combobox", {
+      name: "Repository",
+    });
+    expect(picker).toHaveAttribute("aria-invalid", "true");
+    expect(picker).toHaveAccessibleDescription(
+      "Pick a repository or switch this off.",
     );
-    await waitFor(() => expect(url).toHaveFocus());
+    await waitFor(() => expect(picker).toHaveFocus());
 
     while (screen.queryByRole("button", { name: /Continue/i })) {
       fireEvent.click(screen.getByRole("button", { name: /Continue/i }));
@@ -348,10 +343,9 @@ describe("WizardPage", () => {
       await screen.findByRole("button", { name: /Create environment/i }),
     );
     await waitFor(() => expect(onCreateEnvironment).toHaveBeenCalledTimes(1));
-    expect(onCreateEnvironment.mock.calls[0][0].gitRepository).toMatchObject({
-      enabled: true,
-      url: "",
-    });
+    const { gitRepository } = onCreateEnvironment.mock.calls[0][0];
+    expect(gitRepository).toMatchObject({ enabled: true });
+    expect(gitRepository.url || "").toBe("");
   });
 
   it("lets a switched-on state backend without a bucket through and warns on Review", async () => {
@@ -494,30 +488,6 @@ describe("WizardPage", () => {
     );
   });
 
-  // The draft never stores the deploy key (wizardDraft stripSecrets).
-  it("says on Cancel that the draft is kept without the deploy key", async () => {
-    localStorage.clear();
-    renderWizardCreate(vi.fn());
-    await stepHeading("Basics");
-    fireEvent.change(screen.getByLabelText("Name"), {
-      target: { value: "prod" },
-    });
-    fireEvent.click(screen.getByRole("switch", { name: /git repository/i }));
-    fireEvent.change(screen.getByLabelText("SSH private key (deploy key)"), {
-      target: { value: "-----BEGIN OPENSSH PRIVATE KEY-----" },
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-
-    expect(await screen.findByText("Environment list")).toBeInTheDocument();
-    expect(
-      screen.getByText("Draft saved without the deploy key."),
-    ).toBeInTheDocument();
-    expect(localStorage.getItem("op-wizard-draft:mock-user-1")).not.toContain(
-      "PRIVATE KEY",
-    );
-  });
-
   // As on main, the wizard does not read Settings > Preferences: a new
   // environment starts in the provider's default region (the mock user's
   // saved default is eu-west-1).
@@ -644,7 +614,7 @@ describe("WizardPage", () => {
     expect(localStorage.getItem("op-wizard-draft:mock-user-1")).toBeNull();
   });
 
-  // Switching git off and on again adds an empty deploy key: no real edit.
+  // Switching git off and on again: no real edit.
   it("leaves edit mode without asking after a net-zero edit", async () => {
     renderWizardEdit(vi.fn());
     await stepHeading("Services");
@@ -1220,7 +1190,7 @@ describe("WizardPage", () => {
     await stepHeading("Review");
     expect(
       screen.getByText("Delivery is incomplete.").parentElement,
-    ).toHaveTextContent("until you add the repository URL.");
+    ).toHaveTextContent("until you pick a repository.");
 
     fireEvent.click(screen.getByRole("button", { name: /Save changes/i }));
 
@@ -1814,50 +1784,6 @@ describe("WizardPage", () => {
         ),
       ).toBe(JSON.stringify(kept));
     });
-  });
-
-  // Rotating the deploy key: the environment has one, so the key opens on
-  // "Generate in browser", which says so and offers a replacement. On "Paste
-  // existing key" the field is empty, which read as if the key had been lost
-  // (reported 2026-11-24).
-  it("offers a replacement deploy key when editing an environment that has one", async () => {
-    generateSshKeyPair.mockResolvedValue({
-      privateKey: "rotated-private-key",
-      publicKey: "ssh-ed25519 rotated-public-key",
-    });
-    renderWizardEdit(vi.fn());
-
-    // Edit mode opens on step 2; Back goes to Basics.
-    await stepHeading("Services");
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
-
-    expect(
-      await screen.findByRole("tab", { name: "Generate in browser" }),
-    ).toHaveAttribute("aria-selected", "true");
-    // The paste panel says it too, but it is hidden; this is the open one.
-    expect(
-      within(screen.getByRole("tabpanel")).getByText(
-        /A key is already configured \(SHA256:mockDemoInfraDeployKey\)/,
-      ),
-    ).toBeInTheDocument();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Generate replacement key" }),
-    );
-
-    expect(
-      await screen.findByText(
-        /This key replaces the current one \(SHA256:mockDemoInfraDeployKey\)/,
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", {
-        name: /Open deploy keys for openprime\/demo-infra/,
-      }),
-    ).toHaveAttribute(
-      "href",
-      "https://github.com/openprime/demo-infra/settings/keys/new",
-    );
   });
 
   // A new environment starts with the default (or only) saved key; one being

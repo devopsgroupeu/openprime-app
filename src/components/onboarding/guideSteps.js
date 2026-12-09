@@ -4,8 +4,6 @@
 // (its data-guide name, which the highlight rings) and the sentence shown next
 // to it. Pure functions, so the dock and its tests read the same table.
 
-import { deployKeysLink } from "../../utils/repoAddress";
-
 export const STEP_ORDER = ["aws", "repo", "environment", "push", "deploy"];
 
 // Where AWS accounts are kept: step 1 is done there (Settings, Cloud
@@ -192,10 +190,9 @@ export const awsPoints = ({ opened, copied, parsed } = {}) => [
       },
 ];
 
-// What matters in the wizard, in the order it is done. Name, state storage,
-// repository and key are all in its first part.
+// What matters in the wizard, in the order it is done. Name, state storage
+// and repository are all in its first part.
 export const wizardPoints = (wizard) => {
-  const deployKeys = deployKeysLink(wizard.repoUrl);
   return [
     {
       label: "Name it",
@@ -214,34 +211,15 @@ export const wizardPoints = (wizard) => {
       text: "Click Create backend. OpenPrime makes a private S3 bucket in your AWS account where Terraform keeps track of what it built. The pipeline cannot run without it.",
       done: Boolean(wizard.backendReady),
     },
+    // Connect GitHub (when not connected yet) and the picker are one field:
+    // the wizard rings whichever of the two is there.
     {
-      label: "Paste your repository address",
+      label: "Pick a repository",
       part: 1,
-      target: "wizard-repo-url",
-      text: "Paste your repository's SSH address. It starts with git@github.com:",
+      target: "wizard-repo",
+      text: "Click Connect GitHub if it asks, then pick your repository or create a new one. OpenPrime pushes to it and sets up its pipeline.",
       done: Boolean(wizard.repoUrl?.trim()),
     },
-    {
-      label: "Copy the key",
-      part: 1,
-      target: "wizard-public-key",
-      text: "Copy this key with the copy button. Next, you add it to your repository on GitHub.",
-      done: Boolean(wizard.keyCopied || wizard.keyEntered),
-    },
-    // Only where the page that takes the key can be linked (github.com). The
-    // guide cannot see GitHub, so opening that page counts as done.
-    ...(deployKeys
-      ? [
-          {
-            label: "Add it on GitHub",
-            part: 1,
-            target: "wizard-deploy-keys-link",
-            text: "This opens the page on GitHub where the key goes. Paste the key, tick Allow write access and click Add key. Without write access, OpenPrime cannot send your code to the repository.",
-            link: deployKeys,
-            done: Boolean(wizard.deployKeysOpened || wizard.keyEntered),
-          },
-        ]
-      : []),
     {
       label: "Click Create environment",
       part: null,
@@ -278,13 +256,13 @@ export const whereHint = (point, wizard) =>
 // starts it: what they then do, where the step is done, in order. Labels
 // only, no ticks: those show where the step is done (Settings' dialog, the
 // wizard, the environment's page). Step 2's form is on the page itself.
-// The wizard leaves out what is filled in already (the repository saved in
-// step 2).
-export const stepPreview = (step, { repoUrl = "", pushTarget = null } = {}) => {
+// The repository is picked in the wizard through GitHub, so the address saved
+// in step 2 does not shorten it.
+export const stepPreview = (step, { pushTarget = null } = {}) => {
   const labels = (points) =>
     points.filter((point) => !point.done).map((point) => point.label);
   if (step === "aws") return labels([addCredentialsPoint, ...awsPoints()]);
-  if (step === "environment") return labels(wizardPoints({ repoUrl }));
+  if (step === "environment") return labels(wizardPoints({}));
   if (step === "push") return pushTarget ? [pushPoint(pushTarget).label] : [];
   if (step === "deploy") return DEPLOY_PARTS;
   return [];

@@ -683,8 +683,7 @@ describe("GetStartedPage", () => {
         [
           "Name it",
           "Create the state storage",
-          "Copy the key",
-          "Add it on GitHub",
+          "Pick a repository",
           "Click Create environment",
         ],
       ],

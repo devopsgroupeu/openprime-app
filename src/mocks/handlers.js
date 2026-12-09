@@ -173,6 +173,30 @@ const jobOf = (jobId) => {
   return { kind: kind ?? "generate", environmentId };
 };
 
+const mockInstallation = {
+  id: "inst-mock-1",
+  installationId: 4242,
+  accountLogin: "openprime",
+  accountType: "Organization",
+  repositorySelection: "selected",
+  githubUserLogin: "demo",
+  revoked: false,
+  settingsUrl: "https://github.com/settings/installations/4242",
+};
+const mockRepository = (name) => ({
+  id: name.length,
+  owner: "openprime",
+  name,
+  fullName: `openprime/${name}`,
+  private: true,
+  defaultBranch: "main",
+  empty: true,
+});
+const mockRepositories = [
+  mockRepository("demo-infra"),
+  mockRepository("platform"),
+];
+
 export const handlers = [
   // The real catalog, extracted from the templates repo. Mock mode is the only
   // place the runtime-catalog path can be exercised without a backend, and a
@@ -193,6 +217,42 @@ export const handlers = [
       (typeof window !== "undefined" && window.__e2eCatalog) || catalog,
     ),
   ),
+
+  // --- GitHub App (backend /api/github) ---
+  // One connected account with two repositories. Connect comes straight back
+  // to the callback, with GitHub's own `code` and `state` names.
+  http.get("*/github/status", () => HttpResponse.json({ enabled: true })),
+  http.get("*/github/authorize-url", () =>
+    HttpResponse.json({
+      url: "/github/callback?code=mock-code&state=mock-state",
+      state: "mock-state",
+    }),
+  ),
+  http.post("*/github/connect", () =>
+    HttpResponse.json(
+      { installations: [mockInstallation], installation: mockInstallation },
+      { status: 201 },
+    ),
+  ),
+  http.get("*/github/installations", () =>
+    HttpResponse.json({ installations: [mockInstallation] }),
+  ),
+  http.get("*/github/installations/:id/repositories", () =>
+    HttpResponse.json({ repositories: mockRepositories }),
+  ),
+  http.post("*/github/installations/:id/repositories", async ({ request }) => {
+    const { name } = await request.json();
+    if (mockRepositories.some((repo) => repo.name === name)) {
+      return HttpResponse.json(
+        { error: "A repository with this name already exists" },
+        { status: 409 },
+      );
+    }
+    return HttpResponse.json(
+      { repository: mockRepository(name) },
+      { status: 201 },
+    );
+  }),
 
   // --- User ---
   http.get("*/users/me", () => HttpResponse.json(currentUser)),

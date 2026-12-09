@@ -14,6 +14,7 @@ import { ThemeProvider } from "./contexts/ThemeContext";
 import { ToastProvider } from "./contexts/ToastContext";
 import { AuthProvider } from "./contexts/AuthContext";
 import { OnboardingProvider } from "./contexts/OnboardingContext";
+import GithubCallbackPage from "./components/github/GithubCallbackPage";
 import { PageShell } from "@/components/shared/page-shell";
 import { FullScreenState, NotFound } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
@@ -209,6 +210,8 @@ function AppContent() {
                 element={<Navigate to="/settings/account" replace />}
               />
               <Route path="/settings/:tab" element={<SettingsPage />} />
+              {/* GitHub comes back here after connecting the App. */}
+              <Route path="/github/callback" element={<GithubCallbackPage />} />
               {/* The setup guide as a page (the sidebar card's "View all
                   steps"). It waits for the environment list, so it shows
                   the list's failure too. */}

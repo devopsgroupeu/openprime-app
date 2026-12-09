@@ -43,33 +43,19 @@ describe("awsPoints", () => {
 });
 
 describe("wizardPoints", () => {
-  it("goes name, state storage, repository, key, create", () => {
+  it("goes name, state storage, repository, create", () => {
     const after = (fields) => currentLabel(wizardPoints(wizard(fields)));
-    const repo = "git@github.com:acme/infra.git";
 
     expect(after({})).toBe("Name it");
     expect(after({ name: "prod" })).toBe("Create the state storage");
     expect(after({ name: "prod", backendReady: true })).toBe(
-      "Paste your repository address",
-    );
-    expect(after({ name: "prod", backendReady: true, repoUrl: repo })).toBe(
-      "Copy the key",
+      "Pick a repository",
     );
     expect(
       after({
         name: "prod",
         backendReady: true,
-        repoUrl: repo,
-        keyCopied: true,
-      }),
-    ).toBe("Add it on GitHub");
-    expect(
-      after({
-        name: "prod",
-        backendReady: true,
-        repoUrl: repo,
-        keyCopied: true,
-        deployKeysOpened: true,
+        repoUrl: "git@github.com:acme/infra.git",
       }),
     ).toBe("Click Create environment");
   });
@@ -82,39 +68,14 @@ describe("wizardPoints", () => {
     expect(storage.done).toBe(false);
   });
 
-  // Copying the key used to finish the step and take the link away before
-  // GitHub was opened.
-  it("keeps the GitHub step open after the key is copied", () => {
-    const points = wizardPoints(
-      wizard({
-        name: "prod",
-        backendReady: true,
-        repoUrl: "git@github.com:acme/infra.git",
-        keyCopied: true,
-      }),
-    );
-    expect(points.find((point) => !point.done).link.href).toBe(
-      "https://github.com/acme/infra/settings/keys/new",
-    );
-  });
-
-  it("has no GitHub step for a repository elsewhere", () => {
-    const labels = wizardPoints(
-      wizard({ repoUrl: "git@gitlab.com:acme/infra.git" }),
-    ).map((point) => point.label);
-    expect(labels).not.toContain("Add it on GitHub");
-  });
-
-  it("counts a key typed in by hand as added", () => {
-    const points = wizardPoints(
-      wizard({
-        name: "prod",
-        backendReady: true,
-        repoUrl: "git@github.com:acme/infra.git",
-        keyEntered: true,
-      }),
-    );
-    expect(currentLabel(points)).toBe("Click Create environment");
+  // Connect GitHub and the picker are one point: the wizard shows one of the
+  // two, both marked wizard-repo. No address or deploy key to point at.
+  it("points at the repository field, not an address or a key", () => {
+    const targets = wizardPoints(wizard({})).map((point) => point.target);
+    expect(targets).toContain("wizard-repo");
+    expect(targets).not.toContain("wizard-repo-url");
+    expect(targets).not.toContain("wizard-public-key");
+    expect(targets).not.toContain("wizard-deploy-keys-link");
   });
 
   it("says Continue before the last part and Create on it", () => {
@@ -296,14 +257,13 @@ describe("stepPreview", () => {
       "Copy the command and run it",
       "Paste the line it prints",
     ]);
-    // The wizard fills in the repository saved in step 2: one point less.
+    // The repository is picked in the wizard, whatever step 2 saved.
     expect(
       stepPreview("environment", { repoUrl: "git@github.com:acme/infra.git" }),
     ).toEqual([
       "Name it",
       "Create the state storage",
-      "Copy the key",
-      "Add it on GitHub",
+      "Pick a repository",
       "Click Create environment",
     ]);
     expect(

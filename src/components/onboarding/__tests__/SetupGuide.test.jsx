@@ -102,9 +102,7 @@ const TARGETS = [
   "repo-address",
   "wizard-name",
   "wizard-create-backend",
-  "wizard-repo-url",
-  "wizard-public-key",
-  "wizard-deploy-keys-link",
+  "wizard-repo",
   "wizard-next",
   "push-button",
   "edit-button",
@@ -152,10 +150,7 @@ const WIZARD_FIELDS = (
     <button type="button" data-guide="wizard-create-backend">
       Create backend
     </button>
-    <input aria-label="Repository" data-guide="wizard-repo-url" />
-    <button type="button" data-guide="wizard-public-key">
-      Copy public key
-    </button>
+    <select aria-label="Repository" data-guide="wizard-repo" />
     <button type="button" data-guide="wizard-next">
       Continue
     </button>
@@ -536,9 +531,7 @@ describe("Setup guide", () => {
     // The card keeps the current point in view.
     const card = await findCard();
     await waitFor(() =>
-      expect(currentRow(card)).toHaveTextContent(
-        "Paste your repository address",
-      ),
+      expect(currentRow(card)).toHaveTextContent("Pick a repository"),
     );
     // Its explanation says where in the form the user is.
     fireEvent.pointerOver(currentRow(card));
@@ -551,66 +544,6 @@ describe("Setup guide", () => {
     expect(
       within(explained).queryByRole("button", { name: "Create environment" }),
     ).not.toBeInTheDocument();
-  });
-
-  it("after the key is copied, links to the repository's deploy keys page", async () => {
-    serve({ credentials: KEY, onboarding: { repoUrl: REPO } });
-    layOut();
-    renderGuide({
-      path: "/environments/create",
-      page: (
-        <>
-          <WizardProbe
-            wizard={{
-              part: 1,
-              partCount: 3,
-              partTitle: "Basic Configuration",
-              name: "prod",
-              backendReady: true,
-              repoUrl: REPO,
-              keyCopied: true,
-            }}
-          />
-          <a href="#keys" data-guide="wizard-deploy-keys-link">
-            Open deploy keys for acme/infra
-          </a>
-          <button type="button" data-guide="wizard-next">
-            Continue
-          </button>
-        </>
-      ),
-    });
-
-    const card = await findCard();
-    await waitFor(() =>
-      expect(currentRow(card)).toHaveTextContent("Add it on GitHub"),
-    );
-    await clickStep("Describe your environment");
-    const highlight = await findHighlight("Add it on GitHub");
-    const link = within(highlight).getByRole("link", {
-      name: "Open deploy keys",
-    });
-    expect(link).toHaveAttribute(
-      "href",
-      "https://github.com/acme/infra/settings/keys/new",
-    );
-    // Without write access every push is refused.
-    expect(highlight).toHaveTextContent(/tick Allow write access/);
-
-    fireEvent.click(link);
-
-    await waitFor(() =>
-      expect(currentRow(card)).toHaveTextContent("Click Create environment"),
-    );
-    // The highlight stays on the point it showed, now done, until Next.
-    expect(within(highlight).getByRole("img", { name: "Done" })).toBeVisible();
-    // Still there if the tab was closed by mistake.
-    expect(
-      within(highlight).getByRole("link", { name: "Open again" }),
-    ).toHaveAttribute(
-      "href",
-      "https://github.com/acme/infra/settings/keys/new",
-    );
   });
 
   it("sends the user back when the next field is in an earlier part", async () => {
@@ -1040,8 +973,7 @@ describe("Setup guide: hover explains, click shows the way", () => {
 
     const walk = [
       ["Create the state storage", "wizard-create-backend"],
-      ["Paste your repository address", "wizard-repo-url"],
-      ["Copy the key", "wizard-public-key"],
+      ["Pick a repository", "wizard-repo"],
     ];
     for (const [label, target] of walk) {
       fireEvent.click(next);
