@@ -14,9 +14,9 @@ const MOCK_ANSWER =
 //
 // ?mock=step1 (the same as empty) to ?mock=step5 start at that step of the
 // setup guide, with the steps before it done as a user would have done them:
-// an AWS key (step 2), the repository address saved (step 3), an environment
-// with that repository (step 4), pushed (step 5). ?mock=done has all five
-// done (the guide is gone). Only the AWS key itself is missing: it lives in
+// an AWS key (step 2), GitHub connected (step 3), an environment with a
+// repository (step 4), pushed (step 5). ?mock=done has all five done (the
+// guide is gone). Only the AWS key itself is missing: it lives in
 // the page's memory, so step 5's deployment guide cannot fill it in (as
 // after a reload).
 const WALKTHROUGH_KEY = "openprime-mock-walkthrough";
@@ -33,7 +33,6 @@ export const walkthroughSeed = (scenario) => {
   const step = SCENARIOS[scenario];
   if (!step) return null;
   const [first] = environments;
-  const repoUrl = first.git_repository.url;
   // Created in the wizard (step 3), not generated or pushed yet.
   const created = {
     ...first,
@@ -49,10 +48,9 @@ export const walkthroughSeed = (scenario) => {
   return {
     environments: step >= 5 ? [first] : step === 4 ? [created] : [],
     credentials: step >= 2 ? [credentials[0]] : [],
+    github: step >= 3,
     preferences:
-      step >= 3
-        ? { onboarding: { repoUrl, ...(step > 5 && { deployed: true }) } }
-        : {},
+      step > 5 ? { onboarding: { deployedEnvironments: [first.id] } } : {},
     seq: 0,
   };
 };
@@ -228,14 +226,22 @@ export const handlers = [
       state: "mock-state",
     }),
   ),
-  http.post("*/github/connect", () =>
-    HttpResponse.json(
+  http.post("*/github/connect", () => {
+    if (walkthrough) {
+      walkthrough.github = true;
+      saveWalkthrough();
+    }
+    return HttpResponse.json(
       { installations: [mockInstallation], installation: mockInstallation },
       { status: 201 },
-    ),
-  ),
+    );
+  }),
+  // The walkthrough starts without GitHub until step 3 (or Connect).
   http.get("*/github/installations", () =>
-    HttpResponse.json({ installations: [mockInstallation] }),
+    HttpResponse.json({
+      installations:
+        walkthrough && !walkthrough.github ? [] : [mockInstallation],
+    }),
   ),
   http.get("*/github/installations/:id/repositories", () =>
     HttpResponse.json({ repositories: mockRepositories }),

@@ -4,7 +4,13 @@
 // (its data-guide name, which the highlight rings) and the sentence shown next
 // to it. Pure functions, so the dock and its tests read the same table.
 
-export const STEP_ORDER = ["aws", "repo", "environment", "push", "deploy"];
+export const STEP_ORDER = ["aws", "github", "environment", "push", "deploy"];
+
+// Two parts: the account is set up once (AWS, GitHub); the environment steps
+// follow one environment at a time (OnboardingContext's `focus`), so they
+// start again for every new environment.
+export const ACCOUNT_STEPS = ["aws", "github"];
+export const ENVIRONMENT_STEPS = ["environment", "push", "deploy"];
 
 // Where AWS accounts are kept: step 1 is done there (Settings, Cloud
 // credentials), so the user also knows where to find it later.
@@ -15,7 +21,7 @@ export const SETTINGS_CREDENTIALS = "/settings/cloud-credentials";
 // for it); `action`, the label of its row's one primary button; `start`, the
 // short action in the setup panel's "Start step N: <start>"; `found`, where
 // it is once done (a link when OpenPrime has a page for it; step 4's goes to
-// the environment that was pushed, step 2 shows the saved address after it).
+// the environment that was pushed).
 export const STEPS = {
   aws: {
     title: "Connect your AWS account",
@@ -30,18 +36,17 @@ export const STEPS = {
       to: SETTINGS_CREDENTIALS,
     },
   },
-  repo: {
-    title: "Create an empty repository on GitHub",
+  github: {
+    title: "Connect your GitHub account",
     description:
-      "Your infrastructure code will live there. Create it empty and private.",
-    // The push copies the generated tree over a clone of the branch, so files
-    // with the same path are replaced (backend environmentService push).
-    note: "Already have one? Paste its address instead. Files with the same name, such as README.md, get replaced.",
-    doneText: "Repository ready.",
-    where: { text: "On GitHub, then here" },
-    action: "Show me how",
-    start: "Create a repository",
-    found: { text: "Saved address:" },
+      "Your infrastructure code lives in a GitHub repository. Connect GitHub once and choose which repositories OpenPrime may use.",
+    doneText: "GitHub connected.",
+    where: { text: "On GitHub, then back here" },
+    action: "Connect GitHub",
+    start: "Connect GitHub",
+    found: {
+      text: "Each environment's form picks or creates its repository.",
+    },
   },
   environment: {
     title: "Describe your environment",
@@ -79,7 +84,7 @@ export const STEPS = {
 
 // The guide is done in order: the current step is the first one not done,
 // and a step after it that is not done yet waits for it ("locked"). A later
-// step done early (a repository saved before AWS) stays done. `steps` is the
+// step done early (GitHub connected before AWS) stays done. `steps` is the
 // onboarding context's list ({ id, done } in STEP_ORDER).
 export const stepStatus = (steps, id) => {
   const step = steps.find((item) => item.id === id);
@@ -105,8 +110,6 @@ export const lockedHint = (steps) => {
   return first ? `Do step ${first.number} first: ${first.title}.` : null;
 };
 
-export const GITHUB_NEW_REPO_URL = "https://github.com/new";
-
 // Step 1's tour on Settings, Cloud credentials: one point, the page's Add
 // credentials button. It ends when the dialog opens; the dialog's own steps
 // (awsPoints) take over. `placement: "below"` puts the highlight's card
@@ -119,34 +122,6 @@ export const addCredentialsPoint = {
   placement: "below",
   done: false,
 };
-
-// Step 2's tour on the Get started page: Open GitHub, the address field and
-// Continue. The guide cannot see GitHub, so opening it counts as done (kept
-// in the page's memory, like the deploy keys link); the address is done once
-// the field has one. The cards of Open GitHub and Continue go below them,
-// clear of the step's title and of the address just pasted.
-export const repoPoints = ({ opened, address } = {}) => [
-  {
-    label: "Create the repository on GitHub",
-    target: "repo-open-github",
-    text: "Click Open GitHub. GitHub opens in a new tab. Give the repository a name, choose Private, leave Add a README file off and click Create repository.",
-    placement: "below",
-    done: Boolean(opened),
-  },
-  {
-    label: "Paste its address",
-    target: "repo-address",
-    text: "GitHub then shows your new repository. Copy its address from your browser's address bar and paste it here.",
-    done: Boolean(address),
-  },
-  {
-    label: "Save it",
-    target: "repo-save",
-    text: "Click Continue. The wizard fills this address in for you in step 3.",
-    placement: "below",
-    done: false,
-  },
-];
 
 // The four parts of the deploy guide (DeployGuideDialog), also listed on the
 // Get started page before the user opens it.
@@ -255,9 +230,8 @@ export const whereHint = (point, wizard) =>
 // What the Get started page lists under the current step before the user
 // starts it: what they then do, where the step is done, in order. Labels
 // only, no ticks: those show where the step is done (Settings' dialog, the
-// wizard, the environment's page). Step 2's form is on the page itself.
-// The repository is picked in the wizard through GitHub, so the address saved
-// in step 2 does not shorten it.
+// wizard, the environment's page). Step 2 has nothing to list: GitHub
+// shows its own pages.
 export const stepPreview = (step, { pushTarget = null } = {}) => {
   const labels = (points) =>
     points.filter((point) => !point.done).map((point) => point.label);

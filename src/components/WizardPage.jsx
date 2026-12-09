@@ -320,7 +320,7 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
   const guided =
     !isEditMode &&
     Boolean(guide?.active) &&
-    ["aws", "repo", "environment"].includes(guide.current);
+    ["aws", "github", "environment"].includes(guide.current);
   const setGuideWizard = guide?.setWizard;
   const prefilled = useRef(false);
   useEffect(() => {

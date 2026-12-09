@@ -93,10 +93,8 @@ function StepRow({
   const place =
     status === "current"
       ? STEPS[step].where.text
-      : status === "done" && (step !== "repo" || guide.repoUrl)
-        ? [STEPS[step].found.text, step === "repo" ? guide.repoUrl : null]
-            .filter(Boolean)
-            .join(" ")
+      : status === "done"
+        ? STEPS[step].found.text
         : null;
   const leave = () => {
     clicked.current = false;

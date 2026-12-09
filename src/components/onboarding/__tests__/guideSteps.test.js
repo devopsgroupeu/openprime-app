@@ -1,4 +1,6 @@
 import {
+  ACCOUNT_STEPS,
+  ENVIRONMENT_STEPS,
   STEPS,
   STEP_ORDER,
   DEPLOY_PARTS,
@@ -7,7 +9,6 @@ import {
   blockedBy,
   lockedHint,
   pushPoint,
-  repoPoints,
   stepPreview,
   stepStatus,
   whereHint,
@@ -118,18 +119,18 @@ describe("stepStatus", () => {
   it("makes the first step not done the current one and locks the rest", () => {
     const steps = stepsWith("aws");
     expect(stepStatus(steps, "aws")).toBe("done");
-    expect(stepStatus(steps, "repo")).toBe("current");
+    expect(stepStatus(steps, "github")).toBe("current");
     expect(stepStatus(steps, "environment")).toBe("locked");
     expect(stepStatus(steps, "push")).toBe("locked");
     expect(stepStatus(steps, "deploy")).toBe("locked");
   });
 
-  // What counts as done does not change: a repository saved before AWS
-  // stays done.
+  // What counts as done does not change: GitHub connected before AWS stays
+  // done.
   it("keeps a later step done early as done", () => {
-    const steps = stepsWith("repo");
+    const steps = stepsWith("github");
     expect(stepStatus(steps, "aws")).toBe("current");
-    expect(stepStatus(steps, "repo")).toBe("done");
+    expect(stepStatus(steps, "github")).toBe("done");
     expect(stepStatus(steps, "environment")).toBe("locked");
   });
 
@@ -148,13 +149,13 @@ describe("lockedHint", () => {
     expect(lockedHint(stepsWith())).toBe(
       "Do step 1 first: Connect your AWS account.",
     );
-    expect(lockedHint(stepsWith("aws", "repo"))).toBe(
+    expect(lockedHint(stepsWith("aws", "github"))).toBe(
       "Do step 3 first: Describe your environment.",
     );
     expect(blockedBy(stepsWith("aws"))).toEqual({
-      id: "repo",
+      id: "github",
       number: 2,
-      title: "Create an empty repository on GitHub",
+      title: "Connect your GitHub account",
     });
   });
 });
@@ -175,7 +176,7 @@ describe("action, start and found", () => {
   it("names each row's one primary after what it does", () => {
     expect(STEP_ORDER.map((id) => STEPS[id].action)).toEqual([
       "Connect AWS",
-      "Show me how",
+      "Connect GitHub",
       "Create environment",
       "Show me Push to git",
       "Open the deployment guide",
@@ -184,7 +185,7 @@ describe("action, start and found", () => {
 
   it("gives every step a short action for Start step N", () => {
     for (const id of STEP_ORDER) expect(STEPS[id].start).toBeTruthy();
-    expect(STEPS.repo.start).toBe("Create a repository");
+    expect(STEPS.github.start).toBe("Connect GitHub");
   });
 
   it("says where a done step is, linked where OpenPrime has a page", () => {
@@ -195,7 +196,7 @@ describe("action, start and found", () => {
     });
     expect(STEPS.environment.found.to).toBe("/environments");
     // GitHub's steps have no page here; the push links the environment.
-    for (const id of ["repo", "push", "deploy"]) {
+    for (const id of ["github", "push", "deploy"]) {
       expect(STEPS[id].found.to).toBeUndefined();
     }
   });
@@ -209,43 +210,21 @@ describe("addCredentialsPoint", () => {
   });
 });
 
-describe("repoPoints", () => {
-  it("goes Open GitHub, the address, Continue", () => {
-    const points = repoPoints();
-    expect(points.map((point) => point.target)).toEqual([
-      "repo-open-github",
-      "repo-address",
-      "repo-save",
-    ]);
-    // GuideHost finds the shown point by its label.
-    expect(new Set(points.map((point) => point.label)).size).toBe(3);
-    expect(currentLabel(points)).toBe("Create the repository on GitHub");
-  });
-
-  it("ticks Open GitHub once clicked and the address once pasted", () => {
-    expect(currentLabel(repoPoints({ opened: true }))).toBe(
-      "Paste its address",
-    );
-    const both = repoPoints({ opened: true, address: true });
-    expect(both.map((point) => point.done)).toEqual([true, true, false]);
-    expect(currentLabel(both)).toBe("Save it");
-  });
-
-  it("names the form's real button", () => {
-    expect(repoPoints().at(-1).text).toMatch(/^Click Continue\./);
+// The account is set up once, the environment steps start again for every
+// environment.
+describe("parts", () => {
+  it("splits the steps into the account and the environment", () => {
+    expect(ACCOUNT_STEPS).toEqual(["aws", "github"]);
+    expect(ENVIRONMENT_STEPS).toEqual(["environment", "push", "deploy"]);
+    expect([...ACCOUNT_STEPS, ...ENVIRONMENT_STEPS]).toEqual(STEP_ORDER);
   });
 });
 
-// The highlight's card goes below Add credentials, Open GitHub and Continue,
-// clear of the empty state's title, the step's title and the address.
+// The highlight's card goes below Add credentials, clear of the empty state's
+// title.
 describe("card placement", () => {
-  it("asks for below on Add credentials, Open GitHub and Continue", () => {
+  it("asks for below on Add credentials", () => {
     expect(addCredentialsPoint.placement).toBe("below");
-    expect(repoPoints().map((point) => point.placement)).toEqual([
-      "below",
-      undefined,
-      "below",
-    ]);
   });
 });
 
@@ -257,10 +236,8 @@ describe("stepPreview", () => {
       "Copy the command and run it",
       "Paste the line it prints",
     ]);
-    // The repository is picked in the wizard, whatever step 2 saved.
-    expect(
-      stepPreview("environment", { repoUrl: "git@github.com:acme/infra.git" }),
-    ).toEqual([
+    // The repository is picked in the wizard.
+    expect(stepPreview("environment")).toEqual([
       "Name it",
       "Create the state storage",
       "Pick a repository",
@@ -277,7 +254,7 @@ describe("stepPreview", () => {
     expect(stepPreview("deploy")).toBe(DEPLOY_PARTS);
   });
 
-  it("has nothing for step 2, whose form is on the page", () => {
-    expect(stepPreview("repo")).toEqual([]);
+  it("has nothing for step 2, which happens on GitHub", () => {
+    expect(stepPreview("github")).toEqual([]);
   });
 });

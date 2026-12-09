@@ -37,9 +37,11 @@ const GuideHost = () => {
   const { state: sidebarState, isMobile } = useSidebar();
   const { point, tourPoints } = useGuidePoints();
   const previous = useRef(undefined);
+  const previousFocus = useRef(undefined);
   const shownPath = useRef(null);
   const ready = Boolean(guide?.ready);
   const current = guide?.current ?? null;
+  const focusId = guide?.focus?.id ?? null;
   const showing = Boolean(guide?.showing);
   const shownLabel = guide?.shownPoint ?? null;
   const showOn = guide?.showOn ?? null;
@@ -104,12 +106,18 @@ const GuideHost = () => {
   useEffect(() => {
     if (!ready) return undefined;
     const before = previous.current;
+    const beforeFocus = previousFocus.current;
     previous.current = current;
+    previousFocus.current = focusId;
     if (before === undefined || before === null || before === current) {
       return undefined;
     }
+    // Another environment followed (picked, or a newer one created): its
+    // steps are not something the user just did. From none to the first one
+    // is the environment just created.
+    if (beforeFocus && beforeFocus !== focusId) return undefined;
     if (current === null) {
-      toastRef.current.success("Your first environment is set up.");
+      toastRef.current.success("Your environment is set up.");
       return undefined;
     }
     if (STEP_ORDER.indexOf(current) < STEP_ORDER.indexOf(before)) {
@@ -120,7 +128,7 @@ const GuideHost = () => {
     setJustDone(STEPS[STEP_ORDER[STEP_ORDER.indexOf(current) - 1]].doneText);
     const timer = setTimeout(() => setJustDone(null), 8000);
     return () => clearTimeout(timer);
-  }, [ready, current, setJustDone]);
+  }, [ready, current, focusId, setJustDone]);
 
   if (!guide?.active) return null;
 
@@ -186,7 +194,7 @@ const GuideHost = () => {
 
       <DeployGuideDialog
         isOpen={guide.deployGuideOpen && current === "deploy"}
-        repoUrl={repoUrlOf(guide.pushTarget) || guide.repoUrl}
+        repoUrl={repoUrlOf(guide.pushTarget)}
         rememberedAwsKey={guide.connectedAwsKey}
         onClose={guide.closeDeployGuide}
         onCloseAutoFocus={guide.returnDialogFocus}
