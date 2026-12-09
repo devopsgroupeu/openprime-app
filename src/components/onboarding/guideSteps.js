@@ -71,7 +71,7 @@ export const STEPS = {
   deploy: {
     title: "Start the deployment",
     description:
-      "Your repository's pipeline builds everything in your AWS account. It is set up, started and approved on GitHub; the guide has every link and value ready.",
+      "Your repository's pipeline builds everything in your AWS account. You start it and approve it on GitHub; the guide links every page.",
     doneText: "Deployment started.",
     where: { text: "On GitHub, in your repository's Actions tab" },
     action: "Open the deployment guide",
@@ -123,17 +123,27 @@ export const addCredentialsPoint = {
   done: false,
 };
 
-// The four parts of the deploy guide (DeployGuideDialog), also listed on the
-// Get started page before the user opens it.
-export const DEPLOY_PARTS = [
+// The parts of the deploy guide (DeployGuideDialog), also listed on the Get
+// started page before the user opens it. On a repository connected through
+// the GitHub App, OpenPrime set the Argo CD key and the pipeline's secrets
+// when it pushed: only starting and approving are left.
+export const DEPLOY_PARTS = ["Start the pipeline", "Approve it, twice"];
+// An older environment on an SSH repository sets them by hand first.
+export const MANUAL_DEPLOY_PARTS = [
   "Let Argo CD read your repository",
   "Give the pipeline its three secrets",
-  "Start the pipeline",
-  "Approve it, twice",
+  ...DEPLOY_PARTS,
 ];
 
 export const repoUrlOf = (env) =>
   (env?.git_repository || env?.gitRepository)?.url || "";
+
+// Whether OpenPrime manages the environment's repository (GitHub App).
+export const managedRepoOf = (env) =>
+  (env?.git_repository || env?.gitRepository)?.provider === "github-app";
+
+export const deployPartsOf = (env) =>
+  !env || managedRepoOf(env) ? DEPLOY_PARTS : MANUAL_DEPLOY_PARTS;
 
 // The three parts of the AWS connect dialog. Progress only moves forward: a
 // user who opened CloudShell by hand and copied the command has done both.
@@ -238,6 +248,6 @@ export const stepPreview = (step, { pushTarget = null } = {}) => {
   if (step === "aws") return labels([addCredentialsPoint, ...awsPoints()]);
   if (step === "environment") return labels(wizardPoints({}));
   if (step === "push") return pushTarget ? [pushPoint(pushTarget).label] : [];
-  if (step === "deploy") return DEPLOY_PARTS;
+  if (step === "deploy") return deployPartsOf(pushTarget);
   return [];
 };

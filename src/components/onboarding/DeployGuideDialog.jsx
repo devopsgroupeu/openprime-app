@@ -22,10 +22,14 @@ import {
   parseConnectLine,
 } from "../../utils/awsQuickConnect";
 import { generateSshKeyPair } from "../../utils/sshKeyPair";
-import { DEPLOY_PARTS } from "./guideSteps";
+import { DEPLOY_PARTS, MANUAL_DEPLOY_PARTS } from "./guideSteps";
 
-// Step 5 of the setup guide (OP-283): what the generated pipeline needs on
-// GitHub before it deploys, with every page linked and every value one click
+// Step 5 of the setup guide (OP-283): starting the generated pipeline and
+// approving it on GitHub, with every page linked. On a repository connected
+// through the GitHub App (`managed`), OpenPrime set the Argo CD key and the
+// secrets when it pushed, so those two parts are left out: following them
+// would add a second key and overwrite the secrets OpenPrime set. An older
+// environment on an SSH repository sets them by hand, every value one click
 // from the clipboard. The pipeline (templates/.github/workflows/
 // terraform-deploy.yml) reads three repository secrets: the AWS key, and the
 // private half of a read-only deploy key Argo CD pulls the repository with
@@ -81,6 +85,7 @@ const Section = ({ number, title, children }) => (
 const DeployGuideDialog = ({
   isOpen,
   repoUrl,
+  managed = false,
   rememberedAwsKey,
   onClose,
   onDone,
@@ -99,6 +104,9 @@ const DeployGuideDialog = ({
   const askForLine = !rememberedAwsKey || pasting;
   const wrongLine = Boolean(line.trim() && !aws);
   const pages = githubPages(repoUrl);
+  const parts = managed ? DEPLOY_PARTS : MANUAL_DEPLOY_PARTS;
+  // Starting comes after the manual parts, when there are any.
+  const startAt = parts.length - DEPLOY_PARTS.length + 1;
 
   // Closed means forgotten: the line carries the AWS secret.
   useEffect(() => {
@@ -164,9 +172,9 @@ const DeployGuideDialog = ({
             Start the deployment
           </DialogTitle>
           <DialogDescription>
-            Your repository&apos;s pipeline builds everything in your AWS
-            account. It needs a few things on GitHub first. Keep this window
-            open until you are done.
+            {managed
+              ? "Your repository's pipeline builds everything in your AWS account. OpenPrime set its secrets and the Argo CD key when it pushed. Start it and approve it on GitHub."
+              : "Your repository's pipeline builds everything in your AWS account. It needs a few things on GitHub first. Keep this window open until you are done."}
           </DialogDescription>
         </DialogHeader>
 
@@ -179,196 +187,204 @@ const DeployGuideDialog = ({
           )}
 
           <ol className="flex flex-col gap-6">
-            <Section number={1} title={DEPLOY_PARTS[0]}>
-              <p className="text-sm text-muted-foreground">
-                Argo CD runs in your cluster and reads the repository with a key
-                of its own. OpenPrime creates it here.
-              </p>
-              {argoKey ? (
-                <>
-                  <div className="flex w-full items-center gap-2">
-                    <code className="min-w-0 flex-1 truncate rounded-lg border bg-muted/40 px-2.5 py-1.5 font-mono text-xs text-muted-foreground">
-                      {argoKey.publicKey}
-                    </code>
-                    <CopyButton
-                      text={argoKey.publicKey}
-                      label="Copy the Argo CD public key"
-                    />
-                  </div>
-                  <LinkButton href={pages?.deployKeysNew}>
-                    Open deploy keys
-                  </LinkButton>
-                  <ol className={STEPS}>
-                    <li>Title: argocd. Paste the key into the Key box.</li>
-                    {/* The opposite of OpenPrime's own key: this one must
-                        not be able to push. */}
-                    <li>
-                      <Callout variant="warning">
-                        <strong className="font-medium">
-                          Leave Allow write access unticked.
-                        </strong>{" "}
-                        Argo CD only reads.
-                      </Callout>
-                    </li>
-                    <li>Click Add key.</li>
-                  </ol>
-                </>
-              ) : (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={createArgoKey}
-                  disabled={generating}
-                >
-                  {generating ? <Spinner aria-hidden /> : null}
-                  {generating
-                    ? "Creating the key..."
-                    : "Create the Argo CD key"}
-                </Button>
-              )}
-              {keyError && (
-                <p role="alert" className="text-sm text-destructive">
-                  {keyError}
-                </p>
-              )}
-            </Section>
-
-            <Section number={2} title={DEPLOY_PARTS[1]}>
-              {askForLine ? (
-                <div className="grid w-full gap-2">
-                  <Label
-                    htmlFor="deploy-guide-line"
-                    className="block leading-5 font-normal text-muted-foreground"
-                  >
-                    Paste the line the AWS command printed in step 1 of the
-                    guide. It is still in your AWS terminal. It is only split
-                    here, never saved.
-                  </Label>
-                  <Input
-                    id="deploy-guide-line"
-                    type="password"
-                    autoComplete="off"
-                    value={line}
-                    onChange={(event) => setLine(event.target.value)}
-                    placeholder="openprime:123456789012:AKIA..."
-                    className="font-mono"
-                    aria-invalid={wrongLine || undefined}
-                    aria-describedby={
-                      wrongLine ? "deploy-guide-line-error" : undefined
-                    }
-                  />
-                  {wrongLine && (
-                    <FieldError id="deploy-guide-line-error">
-                      That is not the line the command prints. Copy the whole
-                      line that starts with openprime:
-                    </FieldError>
-                  )}
-                  <p className="text-xs text-muted-foreground">
-                    Lost it?{" "}
-                    <button
-                      type="button"
-                      onClick={() => setShowCommand((open) => !open)}
-                      aria-expanded={showCommand}
-                      className={INLINE_ACTION}
-                    >
-                      Run the AWS command again
-                    </button>
-                    . It makes a new key and prints a new line.
+            {!managed && (
+              <>
+                <Section number={1} title={MANUAL_DEPLOY_PARTS[0]}>
+                  <p className="text-sm text-muted-foreground">
+                    Argo CD runs in your cluster and reads the repository with a
+                    key of its own. OpenPrime creates it here.
                   </p>
-                  {showCommand && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button asChild variant="secondary">
-                        <a
-                          href={AWS_CLOUDSHELL_URL}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          Open AWS CloudShell
-                          <ExternalLink aria-hidden />
-                        </a>
-                      </Button>
-                      <CopyButton
-                        text={AWS_CONNECT_COMMAND}
-                        label="Copy the AWS command"
-                        visibleLabel="Copy"
-                      />
-                    </div>
+                  {argoKey ? (
+                    <>
+                      <div className="flex w-full items-center gap-2">
+                        <code className="min-w-0 flex-1 truncate rounded-lg border bg-muted/40 px-2.5 py-1.5 font-mono text-xs text-muted-foreground">
+                          {argoKey.publicKey}
+                        </code>
+                        <CopyButton
+                          text={argoKey.publicKey}
+                          label="Copy the Argo CD public key"
+                        />
+                      </div>
+                      <LinkButton href={pages?.deployKeysNew}>
+                        Open deploy keys
+                      </LinkButton>
+                      <ol className={STEPS}>
+                        <li>Title: argocd. Paste the key into the Key box.</li>
+                        {/* The opposite of OpenPrime's own key: this one must
+                        not be able to push. */}
+                        <li>
+                          <Callout variant="warning">
+                            <strong className="font-medium">
+                              Leave Allow write access unticked.
+                            </strong>{" "}
+                            Argo CD only reads.
+                          </Callout>
+                        </li>
+                        <li>Click Add key.</li>
+                      </ol>
+                    </>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={createArgoKey}
+                      disabled={generating}
+                    >
+                      {generating ? <Spinner aria-hidden /> : null}
+                      {generating
+                        ? "Creating the key..."
+                        : "Create the Argo CD key"}
+                    </Button>
                   )}
-                </div>
-              ) : (
-                <Callout
-                  variant="neutral"
-                  icon={CircleCheck}
-                  className="w-full"
-                >
-                  The AWS key from step 1 is filled in below. It is kept only
-                  while this page is open.{" "}
-                  <button
-                    type="button"
-                    onClick={() => setPasting(true)}
-                    className={INLINE_ACTION}
-                  >
-                    Paste a different line
-                  </button>
-                </Callout>
-              )}
-              {/* Fixed columns, so on a phone the long names wrap and every
-                  copy button stays in view instead of scrolling sideways. */}
-              <div className="w-full overflow-x-auto rounded-xl ring-1 ring-border ring-inset">
-                <table className="w-full table-fixed text-left text-xs">
-                  <thead>
-                    <tr className="text-muted-foreground">
-                      <th className="w-[55%] px-3 py-2 font-medium">Name</th>
-                      <th className="px-3 py-2 font-medium">Secret</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {secrets.map((secret) => (
-                      <tr key={secret.name} className="border-t">
-                        <td className="px-3 py-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <code className="min-w-0 font-mono break-all text-foreground">
-                              {secret.name}
-                            </code>
-                            <CopyButton
-                              text={secret.name}
-                              label={`Copy the name ${secret.name}`}
-                              size="icon-xs"
-                            />
-                          </div>
-                        </td>
-                        <td className="px-3 py-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="truncate text-muted-foreground">
-                              {secret.shown}
-                            </span>
-                            {/* Off until there is a value to copy; the
-                                fieldset disables the button inside. */}
-                            <fieldset
-                              disabled={!secret.value}
-                              className="flex shrink-0"
-                            >
-                              <CopyButton
-                                text={secret.value}
-                                label={`Copy the secret for ${secret.name}`}
-                                size="icon-xs"
-                              />
-                            </fieldset>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <LinkButton href={pages?.secretsNew}>Open New secret</LinkButton>
-              <p className="text-sm text-muted-foreground">
-                For each row: paste the name, paste the secret, click Add
-                secret. Then open the page again for the next row.
-              </p>
-            </Section>
+                  {keyError && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {keyError}
+                    </p>
+                  )}
+                </Section>
 
-            <Section number={3} title={DEPLOY_PARTS[2]}>
+                <Section number={2} title={MANUAL_DEPLOY_PARTS[1]}>
+                  {askForLine ? (
+                    <div className="grid w-full gap-2">
+                      <Label
+                        htmlFor="deploy-guide-line"
+                        className="block leading-5 font-normal text-muted-foreground"
+                      >
+                        Paste the line the AWS command printed in step 1 of the
+                        guide. It is still in your AWS terminal. It is only
+                        split here, never saved.
+                      </Label>
+                      <Input
+                        id="deploy-guide-line"
+                        type="password"
+                        autoComplete="off"
+                        value={line}
+                        onChange={(event) => setLine(event.target.value)}
+                        placeholder="openprime:123456789012:AKIA..."
+                        className="font-mono"
+                        aria-invalid={wrongLine || undefined}
+                        aria-describedby={
+                          wrongLine ? "deploy-guide-line-error" : undefined
+                        }
+                      />
+                      {wrongLine && (
+                        <FieldError id="deploy-guide-line-error">
+                          That is not the line the command prints. Copy the
+                          whole line that starts with openprime:
+                        </FieldError>
+                      )}
+                      <p className="text-xs text-muted-foreground">
+                        Lost it?{" "}
+                        <button
+                          type="button"
+                          onClick={() => setShowCommand((open) => !open)}
+                          aria-expanded={showCommand}
+                          className={INLINE_ACTION}
+                        >
+                          Run the AWS command again
+                        </button>
+                        . It makes a new key and prints a new line.
+                      </p>
+                      {showCommand && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button asChild variant="secondary">
+                            <a
+                              href={AWS_CLOUDSHELL_URL}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              Open AWS CloudShell
+                              <ExternalLink aria-hidden />
+                            </a>
+                          </Button>
+                          <CopyButton
+                            text={AWS_CONNECT_COMMAND}
+                            label="Copy the AWS command"
+                            visibleLabel="Copy"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <Callout
+                      variant="neutral"
+                      icon={CircleCheck}
+                      className="w-full"
+                    >
+                      The AWS key from step 1 is filled in below. It is kept
+                      only while this page is open.{" "}
+                      <button
+                        type="button"
+                        onClick={() => setPasting(true)}
+                        className={INLINE_ACTION}
+                      >
+                        Paste a different line
+                      </button>
+                    </Callout>
+                  )}
+                  {/* Fixed columns, so on a phone the long names wrap and every
+                  copy button stays in view instead of scrolling sideways. */}
+                  <div className="w-full overflow-x-auto rounded-xl ring-1 ring-border ring-inset">
+                    <table className="w-full table-fixed text-left text-xs">
+                      <thead>
+                        <tr className="text-muted-foreground">
+                          <th className="w-[55%] px-3 py-2 font-medium">
+                            Name
+                          </th>
+                          <th className="px-3 py-2 font-medium">Secret</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {secrets.map((secret) => (
+                          <tr key={secret.name} className="border-t">
+                            <td className="px-3 py-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <code className="min-w-0 font-mono break-all text-foreground">
+                                  {secret.name}
+                                </code>
+                                <CopyButton
+                                  text={secret.name}
+                                  label={`Copy the name ${secret.name}`}
+                                  size="icon-xs"
+                                />
+                              </div>
+                            </td>
+                            <td className="px-3 py-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="truncate text-muted-foreground">
+                                  {secret.shown}
+                                </span>
+                                {/* Off until there is a value to copy; the
+                                fieldset disables the button inside. */}
+                                <fieldset
+                                  disabled={!secret.value}
+                                  className="flex shrink-0"
+                                >
+                                  <CopyButton
+                                    text={secret.value}
+                                    label={`Copy the secret for ${secret.name}`}
+                                    size="icon-xs"
+                                  />
+                                </fieldset>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <LinkButton href={pages?.secretsNew}>
+                    Open New secret
+                  </LinkButton>
+                  <p className="text-sm text-muted-foreground">
+                    For each row: paste the name, paste the secret, click Add
+                    secret. Then open the page again for the next row.
+                  </p>
+                </Section>
+              </>
+            )}
+
+            <Section number={startAt} title={DEPLOY_PARTS[0]}>
               <LinkButton href={pages?.workflow}>
                 Open Terraform Deployment
               </LinkButton>
@@ -403,7 +419,7 @@ const DeployGuideDialog = ({
               </p>
             </Section>
 
-            <Section number={4} title={DEPLOY_PARTS[3]}>
+            <Section number={startAt + 1} title={DEPLOY_PARTS[1]}>
               <LinkButton href={pages?.issues}>Open issues</LinkButton>
               <ol className={STEPS}>
                 <li>

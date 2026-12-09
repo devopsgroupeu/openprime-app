@@ -180,6 +180,27 @@ describe("DeployGuideDialog", () => {
     await waitFor(() => expect(clipboard).toHaveBeenCalledWith("approve"));
   });
 
+  // Found in review 2026-12-09: on a GitHub App repository OpenPrime sets the
+  // Argo CD key and the secrets when it pushes. Following the manual parts
+  // added a second key and overwrote the secrets OpenPrime had set.
+  it("only starts and approves on a repository OpenPrime manages", () => {
+    renderDialog({ managed: true });
+
+    expect(
+      screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent),
+    ).toEqual(["1. Start the pipeline", "2. Approve it, twice"]);
+    expect(screen.getByText(/OpenPrime set its secrets/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Open New secret/ })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Create the Argo CD key" }),
+    ).toBeNull();
+    expect(screen.queryByLabelText(/Paste the line/)).toBeNull();
+    expect(link(/Open Terraform Deployment/)).toHaveAttribute(
+      "href",
+      "https://github.com/acme/infra/actions/workflows/terraform-deploy.yml",
+    );
+  });
+
   it("has no links for a repository outside github.com", () => {
     renderDialog({ repoUrl: "git@gitlab.com:acme/infra.git" });
 

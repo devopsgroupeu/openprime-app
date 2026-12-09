@@ -4,6 +4,7 @@ import {
   STEPS,
   STEP_ORDER,
   DEPLOY_PARTS,
+  MANUAL_DEPLOY_PARTS,
   addCredentialsPoint,
   awsPoints,
   blockedBy,
@@ -252,6 +253,18 @@ describe("stepPreview", () => {
       "Add a repository",
     ]);
     expect(stepPreview("deploy")).toBe(DEPLOY_PARTS);
+  });
+
+  it("lists the manual deploy parts only for an SSH repository", () => {
+    const managed = { git_repository: { provider: "github-app" } };
+    const ssh = { git_repository: { url: "git@github.com:acme/infra.git" } };
+    expect(stepPreview("deploy", { pushTarget: managed })).toEqual([
+      "Start the pipeline",
+      "Approve it, twice",
+    ]);
+    expect(stepPreview("deploy", { pushTarget: ssh })).toBe(
+      MANUAL_DEPLOY_PARTS,
+    );
   });
 
   it("has nothing for step 2, which happens on GitHub", () => {

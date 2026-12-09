@@ -5,7 +5,13 @@ import { useOnboarding } from "../../contexts/OnboardingContext";
 import { useToast } from "../../contexts/ToastContext";
 import DeployGuideDialog from "./DeployGuideDialog";
 import GuideSpotlight, { guideControl } from "./GuideSpotlight";
-import { STEPS, STEP_ORDER, repoUrlOf, whereHint } from "./guideSteps";
+import {
+  STEPS,
+  STEP_ORDER,
+  managedRepoOf,
+  repoUrlOf,
+  whereHint,
+} from "./guideSteps";
 import { useGuidePoints } from "./useGuidePoints";
 
 // How long a click on a step may take to reach a page that has its points
@@ -185,6 +191,7 @@ const GuideHost = () => {
       <DeployGuideDialog
         isOpen={guide.deployGuideOpen && current === "deploy"}
         repoUrl={repoUrlOf(guide.pushTarget)}
+        managed={managedRepoOf(guide.pushTarget)}
         rememberedAwsKey={guide.connectedAwsKey}
         onClose={guide.closeDeployGuide}
         onCloseAutoFocus={guide.returnDialogFocus}
