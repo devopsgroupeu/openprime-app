@@ -13,7 +13,6 @@ import {
 export { SETTINGS_CREDENTIALS };
 export const WIZARD_CREATE = "/environments/create";
 export const GET_STARTED = "/get-started";
-// Step 2's address field on the Get started page (GuideStepBody).
 
 const detailIdOf = (pathname) => {
   const id = pathname.match(/^\/environments\/([^/]+)\/?$/)?.[1];

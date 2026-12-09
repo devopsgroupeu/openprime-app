@@ -2,6 +2,8 @@ import { useLocation, useNavigate } from "react-router";
 import { guardedNavigate } from "@/components/shared/save-bar";
 import { startConnect } from "../../services/githubService";
 import { useOnboarding } from "../../contexts/OnboardingContext";
+import { useToast } from "../../contexts/ToastContext";
+import { serverMessage } from "@/lib/describe-error";
 import { STEP_ORDER, stepStatus } from "./guideSteps";
 import {
   GET_STARTED,
@@ -17,8 +19,8 @@ import {
  * credentials, whose dialog connects the account, so the user also learns
  * where AWS accounts live. GitHub leaves for GitHub's authorization and comes
  * back to the Get started page, the environment leads to the wizard, the push
- * to the environment followed; the deployment opens its dialog. The guide is done in order: a
- * done step, and a step after the current one (locked, see stepStatus), open
+ * to the environment followed; the deployment opens its dialog. The guide is
+ * done in order: a done step, and a step after the current one (locked, see stepStatus), open
  * the Get started page on it instead, without a highlight. `from` gets the
  * focus back when the highlight or the dialog ends.
  */
@@ -26,6 +28,7 @@ export function useGuideTour() {
   const guide = useOnboarding();
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const toast = useToast();
 
   return (step, from) => {
     if (!guide?.ready || !STEP_ORDER.includes(step)) return;
@@ -45,7 +48,7 @@ export function useGuideTour() {
     // GitHub's own pages, back to the Get started page afterwards.
     if (step === "github") {
       return startConnect(GET_STARTED).catch((error) => {
-        console.error("Could not start connecting GitHub:", error);
+        toast?.error(`Couldn't open GitHub. ${serverMessage(error)}`);
         page();
       });
     }

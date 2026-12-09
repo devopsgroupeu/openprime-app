@@ -14,7 +14,12 @@ import GithubRepositoryField from "./GithubRepositoryField";
 // gap of no repository while the section is on (shown, never blocking). The
 // repository comes from the OpenPrime GitHub App, which also pushes, so there
 // is no address or deploy key to enter.
-const GitRepositorySection = ({ newEnv, setNewEnv, urlError }) => {
+const GitRepositorySection = ({
+  newEnv,
+  setNewEnv,
+  urlError,
+  isEditMode = false,
+}) => {
   const id = useId();
   const git = newEnv.gitRepository;
   const setGit = (changes) =>
@@ -44,7 +49,12 @@ const GitRepositorySection = ({ newEnv, setNewEnv, urlError }) => {
             argoCd={Boolean(newEnv.services?.eks?.enabled)}
           />
           <SettingsRowGroup>
-            <GithubRepositoryField git={git} onPick={setGit} error={urlError} />
+            <GithubRepositoryField
+              git={git}
+              onPick={setGit}
+              error={urlError}
+              isEditMode={isEditMode}
+            />
             <SettingsRow
               title="Branch or revision"
               controlId={`${id}-branch`}

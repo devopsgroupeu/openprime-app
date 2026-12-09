@@ -166,6 +166,47 @@ describe("BasicConfigStep", () => {
     expect(screen.queryByText(/SSH private key/i)).not.toBeInTheDocument();
   });
 
+  // Found in review 2026-12-09: a repository whose connection was removed
+  // still showed as picked and was saved with that connection.
+  it("asks to pick again a repository whose GitHub connection is gone", async () => {
+    renderStep({
+      ...awsEnv,
+      gitRepository: {
+        enabled: true,
+        provider: "github-app",
+        installationId: "inst-removed",
+        owner: "acme",
+        name: "infra",
+        url: "git@github.com:acme/infra.git",
+        branch: "main",
+      },
+    });
+    const picker = await screen.findByRole("combobox", { name: "Repository" });
+    expect(picker).toHaveValue("");
+    expect(picker).toHaveAccessibleDescription(
+      "The GitHub connection of acme/infra is gone. Pick the repository again.",
+    );
+  });
+
+  it("says Connect GitHub leaves the page when editing", async () => {
+    const { server } = await import("../../../../mocks/server");
+    const { http, HttpResponse } = await import("msw");
+    server.use(
+      http.get("*/github/installations", () =>
+        HttpResponse.json({ installations: [] }),
+      ),
+    );
+    renderStep(
+      { ...awsEnv, gitRepository: { enabled: true, branch: "main" } },
+      { isEditMode: true },
+    );
+    expect(
+      await screen.findByText(
+        /This leaves the page: save your other changes first\./,
+      ),
+    ).toBeInTheDocument();
+  });
+
   // Guards OP-182: a provider with no provisioning path must not be selectable.
   // Only AWS has templates/terraform; on-premise has none, so it may be visible
   // as roadmap but never clickable.

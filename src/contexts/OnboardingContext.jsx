@@ -55,9 +55,6 @@ export function OnboardingProvider({
   const [prefs, setPrefs] = useState(null);
   const [hasCredentials, setHasCredentials] = useState(null);
   const [awsProgress, setAwsProgress] = useState(null);
-  // Step 2's tour: whether Open GitHub was clicked and whether the address
-  // field has something in it. Only in this page's memory, like the wizard's
-  // deployKeysOpened.
   // GitHub connected (an installation of the App): null until known.
   const [githubConnected, setGithubConnected] = useState(null);
   // The environment the environment steps follow, picked on the Get started

@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { Link } from "react-router";
-import { Check, CircleCheck, ExternalLink, Lock, MapPin } from "lucide-react";
+import { Check, CircleCheck, Lock, MapPin } from "lucide-react";
 import { Callout } from "@/components/shared/callout";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -16,7 +16,7 @@ import {
 import { useGuidePoints } from "./useGuidePoints";
 import { useGuideTour } from "./useGuideTour";
 
-// The inline link of the wizard (SshKeyTabs, BasicConfigStep).
+// The inline link of the wizard (BasicConfigStep).
 const INLINE_LINK =
   "rounded-sm text-foreground underline underline-offset-2 outline-none hover:text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -119,10 +119,6 @@ export default function GuideStepBody({ step, onAction }) {
       </div>
     );
   }
-
-  // The guide cannot see GitHub; opening the deploy keys page counts as done.
-  const markDeployKeysOpened = () =>
-    guide.setWizard((prev) => prev && { ...prev, deployKeysOpened: true });
 
   // One primary per row, named after the action: the row's click. Not on a
   // page that already hosts the step (the wizard, the environment's page).
@@ -249,36 +245,6 @@ export default function GuideStepBody({ step, onAction }) {
               </li>
             ))}
         </ol>
-      )}
-      {point?.link && (
-        <div className="space-y-2">
-          <Button asChild>
-            <a
-              href={point.link.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={markDeployKeysOpened}
-              title={point.link.label}
-            >
-              Open deploy keys
-              <ExternalLink aria-hidden="true" />
-            </a>
-          </Button>
-          <ol className="list-decimal space-y-1.5 pl-4 text-xs text-muted-foreground">
-            <li>Paste the key into the Key box.</li>
-            {/* Easy to miss on GitHub's form, and without it every push is
-                refused. */}
-            <li>
-              <Callout variant="warning" className="text-xs">
-                <strong className="font-medium">
-                  Tick Allow write access.
-                </strong>{" "}
-                Without it, OpenPrime cannot send your code to the repository.
-              </Callout>
-            </li>
-            <li>Click Add key.</li>
-          </ol>
-        </div>
       )}
       {hint && <p className="text-xs font-medium text-foreground">{hint}</p>}
       {actions && (

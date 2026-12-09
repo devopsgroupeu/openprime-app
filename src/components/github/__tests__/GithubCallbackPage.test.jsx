@@ -5,6 +5,7 @@ import { vi } from "vitest";
 import { server } from "../../../mocks/server";
 import { RETURN_TO_KEY } from "../../../services/githubService";
 import GithubCallbackPage from "../GithubCallbackPage";
+import { OnboardingProvider } from "../../../contexts/OnboardingContext";
 
 function Probe() {
   return <p data-testid="location">{useLocation().pathname}</p>;
@@ -13,10 +14,12 @@ function Probe() {
 const renderAt = (url) =>
   render(
     <MemoryRouter initialEntries={[url]}>
-      <Routes>
-        <Route path="/github/callback" element={<GithubCallbackPage />} />
-        <Route path="*" element={<Probe />} />
-      </Routes>
+      <OnboardingProvider environments={[]}>
+        <Routes>
+          <Route path="/github/callback" element={<GithubCallbackPage />} />
+          <Route path="*" element={<Probe />} />
+        </Routes>
+      </OnboardingProvider>
     </MemoryRouter>,
   );
 
@@ -83,5 +86,46 @@ describe("GithubCallbackPage", () => {
       "href",
       "/environments/create",
     );
+  });
+
+  // Found in review 2026-12-09: the guide asked GitHub while this page was
+  // still connecting, saw no connection and kept showing Connect GitHub.
+  it("has the setup guide look again once connected", async () => {
+    let lookups = 0;
+    server.use(
+      http.get("*/github/installations", () => {
+        lookups += 1;
+        return HttpResponse.json({ installations: [] });
+      }),
+    );
+    renderAt("/github/callback?github_code=c1&github_state=s1");
+
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent(
+        "/environments/create",
+      ),
+    );
+    await waitFor(() => expect(lookups).toBe(2));
+  });
+
+  it("explains an installation an organization owner has to approve", async () => {
+    sessionStorage.setItem(RETURN_TO_KEY, "/get-started");
+    const connect = vi.fn();
+    server.use(
+      http.post("*/github/connect", () => {
+        connect();
+        return HttpResponse.json({});
+      }),
+    );
+    renderAt("/github/callback?setup_action=request");
+
+    expect(
+      await screen.findByText("Installation requested."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute(
+      "href",
+      "/get-started",
+    );
+    expect(connect).not.toHaveBeenCalled();
   });
 });

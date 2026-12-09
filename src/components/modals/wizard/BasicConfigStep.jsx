@@ -604,6 +604,7 @@ const BasicConfigStep = ({
         newEnv={newEnv}
         setNewEnv={setNewEnv}
         urlError={errorFor("gitUrl")}
+        isEditMode={isEditMode}
       />
 
       <OtherSpecificationsSection />

@@ -48,7 +48,6 @@ const GuideHost = () => {
   const setShownPoint = guide?.setShownPoint;
   const endShowing = guide?.endShowing;
   const setJustDone = guide?.setJustDone;
-  const setWizard = guide?.setWizard;
   // The toast API is a new object on every render; an effect depending on it
   // would re-run and cancel its own timer.
   const toastRef = useRef(toast);
@@ -94,12 +93,6 @@ const GuideHost = () => {
     if (lost || shownPath.current !== pathname) endShowing();
     return undefined;
   }, [showing, shownLabel, lost, pathname, endShowing]);
-
-  // The guide cannot see GitHub; opening the deploy keys page counts as done.
-  const markDeployKeysOpened = useCallback(
-    () => setWizard?.((prev) => prev && { ...prev, deployKeysOpened: true }),
-    [setWizard],
-  );
 
   // A step just ticked: say so in the card for a moment, so the user sees
   // their action counted before the next step takes its place.
@@ -148,15 +141,12 @@ const GuideHost = () => {
     (shown?.done && hintFor(next)) ||
     shown?.text;
 
-  // A point with a page to open has it in the card: the repository's deploy
-  // keys page in the wizard. Step 2's tour rings Open GitHub itself, so its
-  // card has no second one.
+  // A point with a page to open has it in the card (none at the moment).
   const action = shown?.link
     ? {
         href: shown.link.href,
         title: shown.link.label,
-        label: shown.done ? "Open again" : "Open deploy keys",
-        onClick: markDeployKeysOpened,
+        label: shown.done ? "Open again" : "Open",
       }
     : null;
   // "2 of 3" in a tour of more than one point.

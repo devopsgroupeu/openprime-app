@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useLocation } from "react-router";
 import { gitLogo } from "../../../../config/logos";
 import { LogoTile } from "@/components/shared/logo-tile";
@@ -33,9 +33,15 @@ const repoKey = (repo) => `${repo.owner}/${repo.name}`;
  * OpenPrime pushes with the App and sets the pipeline secrets and the Argo CD
  * key itself, so nothing else is asked for. `git` is newEnv.gitRepository;
  * `onPick` merges the picked repository into it. The setup guide rings
- * "wizard-repo": the Connect button, or the picker once connected.
+ * "wizard-repo": the Connect button, or the picker once connected. Editing,
+ * there is no draft to bring the form back after GitHub: Connect says so.
  */
-export default function GithubRepositoryField({ git, onPick, error }) {
+export default function GithubRepositoryField({
+  git,
+  onPick,
+  error,
+  isEditMode = false,
+}) {
   const id = useId();
   const { pathname, search } = useLocation();
   const [enabled, setEnabled] = useState(null);
@@ -73,15 +79,21 @@ export default function GithubRepositoryField({ git, onPick, error }) {
     null;
   const installationId = installation?.id || null;
 
-  const loadRepositories = useCallback(() => {
-    if (!installationId) return;
+  // The repositories of the account in use. Switching accounts while a list
+  // loads drops the old answer, so one account's repositories never show
+  // under another.
+  useEffect(() => {
+    if (!installationId) return undefined;
+    let active = true;
     setRepositories(null);
+    setLoadError(null);
     listRepositories(installationId)
-      .then(setRepositories)
-      .catch((err) => setLoadError(serverMessage(err)));
+      .then((list) => active && setRepositories(list))
+      .catch((err) => active && setLoadError(serverMessage(err)));
+    return () => {
+      active = false;
+    };
   }, [installationId]);
-
-  useEffect(loadRepositories, [loadRepositories]);
 
   const pick = (repo, connection = installation) =>
     onPick({
@@ -95,7 +107,8 @@ export default function GithubRepositoryField({ git, onPick, error }) {
   const connect = async () => {
     setConnecting(true);
     try {
-      // Back to this wizard; the draft brings back what was filled in.
+      // Back to this wizard; in create mode the draft brings back what was
+      // filled in.
       await startConnect(`${pathname}${search}`);
     } catch (err) {
       setConnecting(false);
@@ -148,7 +161,11 @@ export default function GithubRepositoryField({ git, onPick, error }) {
     return (
       <SettingsRow
         title="Repository"
-        description="Connect GitHub and choose which repositories OpenPrime may use. You come back here afterwards."
+        description={
+          isEditMode
+            ? "Connect GitHub and choose which repositories OpenPrime may use. This leaves the page: save your other changes first."
+            : "Connect GitHub and choose which repositories OpenPrime may use. You come back here afterwards."
+        }
         control={
           <FieldControl id={`${id}-connect`} error={error || loadError}>
             <Button
@@ -171,7 +188,21 @@ export default function GithubRepositoryField({ git, onPick, error }) {
     );
   }
 
-  const picked = git?.name ? repoKey(git) : "";
+  // A repository whose connection is gone (removed, or revoked on GitHub):
+  // not picked any more, so it is not saved with a connection that cannot
+  // push.
+  const staleConnection = Boolean(
+    git?.provider === "github-app" &&
+    git.installationId &&
+    !installations.some((i) => i.id === git.installationId),
+  );
+  const picked = git?.name && !staleConnection ? repoKey(git) : "";
+  const fieldError =
+    error ||
+    loadError ||
+    (staleConnection
+      ? `The GitHub connection of ${repoKey(git)} is gone. Pick the repository again.`
+      : null);
   const choices = repositories || [];
   const pickedListed = choices.some((repo) => repoKey(repo) === picked);
 
@@ -211,7 +242,7 @@ export default function GithubRepositoryField({ git, onPick, error }) {
         controlId={`${id}-repo`}
         description="OpenPrime pushes here with the GitHub App and sets the pipeline's secrets and the read-only key Argo CD pulls with."
         control={
-          <FieldControl id={`${id}-repo`} error={error || loadError}>
+          <FieldControl id={`${id}-repo`} error={fieldError}>
             {repositories === null && !loadError ? (
               <Skeleton className="h-8 w-full" />
             ) : (
@@ -220,7 +251,7 @@ export default function GithubRepositoryField({ git, onPick, error }) {
                   id={`${id}-repo`}
                   className="font-mono"
                   value={picked}
-                  {...invalidProps(`${id}-repo`, error)}
+                  {...invalidProps(`${id}-repo`, fieldError)}
                   onChange={(e) => {
                     const repo = choices.find(
                       (r) => repoKey(r) === e.target.value,
