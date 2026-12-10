@@ -14,7 +14,7 @@ describe("deployKeysLink", () => {
     });
   });
 
-  it.each(["git@gitlab.com:acme/infra.git", "", "git@github.com:acme"])(
+  it.each(["git@bitbucket.org:acme/infra.git", "", "git@github.com:acme"])(
     "has no link for %j",
     (url) => {
       expect(deployKeysLink(url)).toBeNull();

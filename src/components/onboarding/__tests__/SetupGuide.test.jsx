@@ -23,6 +23,13 @@ import GetStartedPage from "../../GetStartedPage";
 import SettingsPage from "../../SettingsPage";
 import GuideHost from "../GuideHost";
 import GuideSidebarCard from "../GuideSidebarCard";
+import { startConnect } from "../../../services/githubService";
+
+// Connect GitHub leaves for GitHub: kept here, so the test sees where to.
+vi.mock("../../../services/githubService", async (original) => ({
+  ...(await original()),
+  startConnect: vi.fn().mockResolvedValue(undefined),
+}));
 
 // The setup guide (OP-283): its card in the sidebar, the host the shell
 // mounts once (spotlight, deploy guide) and the Get started page with every
@@ -36,8 +43,29 @@ const KEY = [{ id: "cred-1", provider: "aws" }];
 
 // What the account holds, and every preferences save the guide makes.
 let saved;
-function serve({ credentials = [], onboarding } = {}) {
+// GitHub connected (step 2). Before the GitHub App, step 2 was done once a
+// repository address was saved in the preferences or an environment had a
+// repository; unless a test says (`github`), it is connected in the same
+// cases, worked out when the guide renders (renderGuide).
+let githubConnected;
+const serveGithub = (connected) =>
+  server.use(
+    http.get("*/github/status", () => HttpResponse.json({ enabled: true })),
+    http.get("*/github/installations", () =>
+      HttpResponse.json({
+        installations: connected
+          ? [{ id: "inst-1", accountLogin: "acme", revoked: false }]
+          : [],
+      }),
+    ),
+  );
+const hasRepository = (env) =>
+  Boolean((env?.git_repository || env?.gitRepository)?.url);
+
+function serve({ credentials = [], onboarding, github } = {}) {
   saved = [];
+  githubConnected = github ?? (Boolean(onboarding?.repoUrl) || undefined);
+  serveGithub(Boolean(githubConnected));
   server.use(
     http.get("*/cloud-credentials", () => HttpResponse.json({ credentials })),
     http.get("*/users/me/preferences", () =>
@@ -71,6 +99,9 @@ function renderGuide({
   page = null,
   sidebarOpen = true,
 } = {}) {
+  if (githubConnected === undefined && environments.some(hasRepository)) {
+    serveGithub(true);
+  }
   // The shell puts the card in its sidebar (SidebarProvider, which also gives
   // every page its TooltipProvider), routes /get-started and Settings to
   // their pages and mounts GuideHost once; here the test does.
@@ -102,9 +133,7 @@ const TARGETS = [
   "repo-address",
   "wizard-name",
   "wizard-create-backend",
-  "wizard-repo-url",
-  "wizard-public-key",
-  "wizard-deploy-keys-link",
+  "wizard-repo",
   "wizard-next",
   "push-button",
   "edit-button",
@@ -152,10 +181,7 @@ const WIZARD_FIELDS = (
     <button type="button" data-guide="wizard-create-backend">
       Create backend
     </button>
-    <input aria-label="Repository" data-guide="wizard-repo-url" />
-    <button type="button" data-guide="wizard-public-key">
-      Copy public key
-    </button>
+    <select aria-label="Repository" data-guide="wizard-repo" />
     <button type="button" data-guide="wizard-next">
       Continue
     </button>
@@ -183,9 +209,16 @@ const findHighlight = (name, options) =>
   screen.findByRole("dialog", { name }, options);
 // A step on the Get started page: its row (the button in its h3) and body.
 const pageStep = async (title) => {
-  const steps = await screen.findByRole("region", { name: "Set up OpenPrime" });
-  return within(steps)
-    .getByRole("button", { name: new RegExp(title) })
+  const account = await screen.findByRole("region", {
+    name: "Set up your account",
+  });
+  return within(
+    within(account.parentElement).getByRole("heading", {
+      level: 3,
+      name: new RegExp(title),
+    }),
+  )
+    .getByRole("button")
     .closest("li");
 };
 
@@ -306,13 +339,15 @@ describe("Setup guide", () => {
     );
 
     await waitFor(() =>
-      expect(saved).toEqual([{ onboarding: { deployed: true } }]),
+      expect(saved).toEqual([
+        { onboarding: { deployedEnvironments: ["env-1"] } },
+      ]),
     );
     expect(
       screen.queryByRole("region", { name: "Get started" }),
     ).not.toBeInTheDocument();
     expect(
-      await screen.findByText("Your first environment is set up."),
+      await screen.findByText("Your environment is set up."),
     ).toBeInTheDocument();
   });
 
@@ -400,7 +435,9 @@ describe("Setup guide", () => {
     );
 
     await waitFor(() =>
-      expect(saved).toEqual([{ onboarding: { deployed: true } }]),
+      expect(saved).toEqual([
+        { onboarding: { deployedEnvironments: ["env-1"] } },
+      ]),
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(
@@ -408,91 +445,28 @@ describe("Setup guide", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("moves on once the new repository's address is pasted", async () => {
-    serve({ credentials: KEY });
-    renderGuide();
-    const card = await findCard();
-
-    // The step's row leads to its form on the Get started page.
-    await clickStep("Create an empty repository on GitHub");
-    const step = await pageStep("Create an empty repository on GitHub");
-    fireEvent.change(
-      within(step).getByLabelText(
-        /Created it\? Paste the address from your browser/,
-      ),
-      { target: { value: "https://github.com/acme/infra" } },
-    );
-    fireEvent.click(within(step).getByRole("button", { name: "Continue" }));
-
-    await waitFor(() =>
-      expect(currentRow(card)).toHaveTextContent("Describe your environment"),
-    );
-    expect(card).toHaveTextContent("Repository ready. Next step below.");
-    // Read out from GuideHost, which is there on every screen.
-    expect(announced()).toContain(
-      "Repository ready. Next step: Describe your environment.",
-    );
-    expect(saved).toEqual([{ onboarding: { repoUrl: REPO } }]);
-  });
-
-  it("puts the cursor in the address field when the user comes back from GitHub", async () => {
-    serve({ credentials: KEY });
-    renderGuide({ path: "/get-started" });
-    const step = await pageStep("Create an empty repository on GitHub");
-    const field = within(step).getByLabelText(
-      /Created it\? Paste the address from your browser/,
-    );
-
-    document.dispatchEvent(new Event("visibilitychange"));
-    await waitFor(() => expect(field).toHaveFocus());
-  });
-
   // Collapsed there are no steps below: the card says nothing, the tick is
   // still read out.
   it("announces a tick without a line in the collapsed card", async () => {
-    serve({ credentials: KEY, onboarding: { collapsed: true } });
+    serve({
+      credentials: KEY,
+      github: false,
+      onboarding: { collapsed: true },
+    });
     renderGuide({ path: "/get-started" });
     const card = await findCard();
+    await pageStep("Connect your GitHub account");
 
-    const step = await pageStep("Create an empty repository on GitHub");
-    fireEvent.change(
-      within(step).getByLabelText(
-        /Created it\? Paste the address from your browser/,
-      ),
-      { target: { value: "https://github.com/acme/infra" } },
-    );
-    fireEvent.click(within(step).getByRole("button", { name: "Continue" }));
+    // Connected on GitHub, back in this tab: the guide looks again.
+    serveGithub(true);
+    document.dispatchEvent(new Event("visibilitychange"));
 
     await waitFor(() =>
       expect(announced()).toContain(
-        "Repository ready. Next step: Describe your environment.",
+        "GitHub connected. Next step: Describe your environment.",
       ),
     );
     expect(card).not.toHaveTextContent("Next step below.");
-  });
-
-  it("says what to copy when the pasted text is not an address", async () => {
-    serve({ credentials: KEY });
-    renderGuide();
-    const card = await findCard();
-
-    await clickStep("Create an empty repository on GitHub");
-    const step = await pageStep("Create an empty repository on GitHub");
-    fireEvent.change(
-      within(step).getByLabelText(
-        /Created it\? Paste the address from your browser/,
-      ),
-      { target: { value: "infra" } },
-    );
-    fireEvent.click(within(step).getByRole("button", { name: "Continue" }));
-
-    expect(within(step).getByRole("alert")).toHaveTextContent(
-      "That is not a repository address.",
-    );
-    expect(currentRow(card)).toHaveTextContent(
-      "Create an empty repository on GitHub",
-    );
-    expect(saved).toEqual([]);
   });
 
   it("reads its ticks and its collapsed state from the account", async () => {
@@ -536,9 +510,7 @@ describe("Setup guide", () => {
     // The card keeps the current point in view.
     const card = await findCard();
     await waitFor(() =>
-      expect(currentRow(card)).toHaveTextContent(
-        "Paste your repository address",
-      ),
+      expect(currentRow(card)).toHaveTextContent("Add a repository"),
     );
     // Its explanation says where in the form the user is.
     fireEvent.pointerOver(currentRow(card));
@@ -551,66 +523,6 @@ describe("Setup guide", () => {
     expect(
       within(explained).queryByRole("button", { name: "Create environment" }),
     ).not.toBeInTheDocument();
-  });
-
-  it("after the key is copied, links to the repository's deploy keys page", async () => {
-    serve({ credentials: KEY, onboarding: { repoUrl: REPO } });
-    layOut();
-    renderGuide({
-      path: "/environments/create",
-      page: (
-        <>
-          <WizardProbe
-            wizard={{
-              part: 1,
-              partCount: 3,
-              partTitle: "Basic Configuration",
-              name: "prod",
-              backendReady: true,
-              repoUrl: REPO,
-              keyCopied: true,
-            }}
-          />
-          <a href="#keys" data-guide="wizard-deploy-keys-link">
-            Open deploy keys for acme/infra
-          </a>
-          <button type="button" data-guide="wizard-next">
-            Continue
-          </button>
-        </>
-      ),
-    });
-
-    const card = await findCard();
-    await waitFor(() =>
-      expect(currentRow(card)).toHaveTextContent("Add it on GitHub"),
-    );
-    await clickStep("Describe your environment");
-    const highlight = await findHighlight("Add it on GitHub");
-    const link = within(highlight).getByRole("link", {
-      name: "Open deploy keys",
-    });
-    expect(link).toHaveAttribute(
-      "href",
-      "https://github.com/acme/infra/settings/keys/new",
-    );
-    // Without write access every push is refused.
-    expect(highlight).toHaveTextContent(/tick Allow write access/);
-
-    fireEvent.click(link);
-
-    await waitFor(() =>
-      expect(currentRow(card)).toHaveTextContent("Click Create environment"),
-    );
-    // The highlight stays on the point it showed, now done, until Next.
-    expect(within(highlight).getByRole("img", { name: "Done" })).toBeVisible();
-    // Still there if the tab was closed by mistake.
-    expect(
-      within(highlight).getByRole("link", { name: "Open again" }),
-    ).toHaveAttribute(
-      "href",
-      "https://github.com/acme/infra/settings/keys/new",
-    );
   });
 
   it("sends the user back when the next field is in an earlier part", async () => {
@@ -792,21 +704,18 @@ describe("Setup guide: hover explains, click shows the way", () => {
     serve({ credentials: KEY });
     renderGuide();
     const card = await findCard();
-    const row = await stepRow("Create an empty repository on GitHub");
+    const row = await stepRow("Connect your GitHub account");
     const description =
-      "Your infrastructure code will live there. Create it empty and private.";
-    // Everything the card says: the description and the step's note.
-    expect(row).toHaveAccessibleDescription(
-      `${description} Already have one? Paste its address instead. Files with the same name, such as README.md, get replaced.`,
-    );
+      "Your infrastructure code lives in a GitHub repository. Connect GitHub once and choose which repositories OpenPrime may use.";
+    // Everything the card says: the description.
+    expect(row).toHaveAccessibleDescription(description);
 
     fireEvent.pointerOver(row);
     const explained = (await screen.findByText("Step 2 of 5")).closest(
       '[data-slot="hover-card-content"]',
     );
-    expect(explained).toHaveTextContent("Create an empty repository on GitHub");
+    expect(explained).toHaveTextContent("Connect your GitHub account");
     expect(explained).toHaveTextContent(description);
-    expect(explained).toHaveTextContent(/Already have one\? Paste its address/);
     // Read only.
     expect(within(explained).queryByRole("button")).not.toBeInTheDocument();
     expect(within(explained).queryByRole("link")).not.toBeInTheDocument();
@@ -831,60 +740,6 @@ describe("Setup guide: hover explains, click shows the way", () => {
       expect(screen.queryByText("Step 3 of 5")).not.toBeInTheDocument(),
     );
     expect(await screen.findByText("Step 2 of 5")).toBeInTheDocument();
-  });
-
-  it("takes step 2 through Open GitHub, its address field and Continue on the Get started page", async () => {
-    serve({ credentials: KEY });
-    layOut();
-    renderGuide();
-
-    await clickStep("Create an empty repository on GitHub");
-
-    expect(screen.getByTestId("location")).toHaveTextContent("/get-started");
-    const step = await pageStep("Create an empty repository on GitHub");
-    expect(
-      within(step).getByRole("button", {
-        name: /Create an empty repository on GitHub/,
-      }),
-    ).toHaveAttribute("aria-expanded", "true");
-    const highlight = await findHighlight("Create the repository on GitHub");
-    expect(highlight).toHaveTextContent("Click Open GitHub.");
-    expect(highlight).toHaveTextContent("1 of 3");
-    const github = within(step).getByRole("link", { name: /Open GitHub/ });
-    expect(github).toHaveAttribute("href", "https://github.com/new");
-    expect(github).toHaveAttribute("data-guide", "repo-open-github");
-    ringsAt("repo-open-github");
-    // The ringed Open GitHub is the action: no second one in the card.
-    expect(within(highlight).queryByRole("link")).not.toBeInTheDocument();
-    expect(highlight).toContainElement(document.activeElement);
-
-    const next = within(highlight).getByRole("button", { name: "Next" });
-    fireEvent.click(next);
-    expect(await findHighlight("Paste its address")).toBe(highlight);
-    expect(highlight).toHaveTextContent("2 of 3");
-    expect(
-      within(step).getByLabelText(
-        /Created it\? Paste the address from your browser/,
-      ),
-    ).toHaveAttribute("data-guide", "repo-address");
-    ringsAt("repo-address");
-
-    fireEvent.click(next);
-    expect(await findHighlight("Save it")).toBe(highlight);
-    expect(highlight).toHaveTextContent(
-      "Click Continue. The wizard fills this address in for you in step 3.",
-    );
-    expect(highlight).toHaveTextContent("3 of 3");
-    expect(
-      within(step).getByRole("button", { name: "Continue" }),
-    ).toHaveAttribute("data-guide", "repo-save");
-    ringsAt("repo-save");
-    expect(next).toHaveTextContent("Got it");
-
-    fireEvent.click(next);
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
   });
 
   it("takes step 3 to the wizard and rings its current point", async () => {
@@ -948,9 +803,19 @@ describe("Setup guide: hover explains, click shows the way", () => {
     serve({ credentials: KEY });
     layOut();
     renderGuide({
+      // The guide follows the newest one not pushed yet: env-7.
       environments: [
-        { id: "env-2", last_push_status: null },
-        { id: "env-7", git_repository: { url: REPO }, last_push_status: null },
+        {
+          id: "env-2",
+          created_at: "2026-11-01T10:00:00Z",
+          last_push_status: null,
+        },
+        {
+          id: "env-7",
+          created_at: "2026-12-01T10:00:00Z",
+          git_repository: { url: REPO },
+          last_push_status: null,
+        },
       ],
       path: "/environments/env-2",
       page: (
@@ -964,10 +829,14 @@ describe("Setup guide: hover explains, click shows the way", () => {
         </>
       ),
     });
+    // Not the environment followed: no point of its own here.
     await waitFor(async () =>
       expect(currentRow(await findCard())).toHaveTextContent(
-        "Add a repository",
+        "Send the code to your repository",
       ),
+    );
+    expect(currentRow(await findCard())).not.toHaveTextContent(
+      "Add a repository",
     );
 
     await clickStep("Send the code to your repository");
@@ -1040,8 +909,7 @@ describe("Setup guide: hover explains, click shows the way", () => {
 
     const walk = [
       ["Create the state storage", "wizard-create-backend"],
-      ["Paste your repository address", "wizard-repo-url"],
-      ["Copy the key", "wizard-public-key"],
+      ["Add a repository", "wizard-repo"],
     ];
     for (const [label, target] of walk) {
       fireEvent.click(next);
@@ -1092,7 +960,7 @@ describe("Setup guide: hover explains, click shows the way", () => {
     serve({ credentials: KEY });
     renderGuide();
     const card = await findCard();
-    const hint = "Do step 2 first: Create an empty repository on GitHub.";
+    const hint = "Do step 2 first: Connect your GitHub account.";
 
     const locked = await stepRow("Describe your environment");
     expect(locked.querySelector('[data-slot="step-locked"]')).not.toBeNull();
@@ -1141,11 +1009,11 @@ describe("Setup guide: hover explains, click shows the way", () => {
     const card = await findCard();
     expect(currentRow(card)).toHaveTextContent("Connect your AWS account");
 
-    await clickStep("Create an empty repository on GitHub");
+    await clickStep("Connect your GitHub account");
     expect(screen.getByTestId("location")).toHaveTextContent("/get-started");
-    expect(
-      await pageStep("Create an empty repository on GitHub"),
-    ).toHaveTextContent("Repository ready.");
+    expect(await pageStep("Connect your GitHub account")).toHaveTextContent(
+      "GitHub connected.",
+    );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
@@ -1181,89 +1049,6 @@ describe("Setup guide: hover explains, click shows the way", () => {
     expect(
       screen.queryByRole("dialog", { name: "Connect your AWS account" }),
     ).not.toBeInTheDocument();
-  });
-
-  // Opening GitHub and pasting tick their points; the card stays on the
-  // point it shows until Next, and a new tour starts after what is done.
-  it("ticks the repository points as they are done, without moving on by itself", async () => {
-    serve({ credentials: KEY });
-    layOut();
-    renderGuide();
-
-    const row = await clickStep("Create an empty repository on GitHub");
-    const highlight = await findHighlight("Create the repository on GitHub");
-    const step = await pageStep("Create an empty repository on GitHub");
-    fireEvent.click(within(step).getByRole("link", { name: /Open GitHub/ }));
-    expect(
-      await within(highlight).findByRole("img", { name: "Done" }),
-    ).toBeVisible();
-    expect(highlight).toHaveAccessibleName("Create the repository on GitHub");
-    // Back from GitHub: the card keeps the focus (the address field does not
-    // take it while the highlight shows), so the highlight stays.
-    document.dispatchEvent(new Event("visibilitychange"));
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(highlight).toBeInTheDocument();
-    expect(highlight).toContainElement(document.activeElement);
-
-    fireEvent.click(within(highlight).getByRole("button", { name: "Next" }));
-    expect(await findHighlight("Paste its address")).toBe(highlight);
-    expect(within(highlight).queryByRole("img", { name: "Done" })).toBeNull();
-    fireEvent.change(
-      within(step).getByLabelText(
-        /Created it\? Paste the address from your browser/,
-      ),
-      { target: { value: "https://github.com/acme/infra" } },
-    );
-    expect(
-      await within(highlight).findByRole("img", { name: "Done" }),
-    ).toBeVisible();
-    expect(highlight).toHaveAccessibleName("Paste its address");
-
-    // Started again, the tour skips what is done.
-    fireEvent.click(within(highlight).getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(highlight).not.toBeInTheDocument());
-    fireEvent.click(row);
-    const again = await findHighlight("Save it");
-    expect(again).toHaveTextContent("3 of 3");
-    ringsAt("repo-save");
-  });
-
-  // Once a point is done, the user's next click (Continue, the next field)
-  // must do what it says: the dim and its layer go, the ring and the card
-  // stay, and that click ends the highlight on its way.
-  it("lifts the dim once a point is done, so Continue saves on the first click", async () => {
-    serve({ credentials: KEY });
-    layOut();
-    renderGuide();
-
-    await clickStep("Create an empty repository on GitHub");
-    const highlight = await findHighlight("Create the repository on GitHub");
-    fireEvent.click(within(highlight).getByRole("button", { name: "Next" }));
-    expect(await findHighlight("Paste its address")).toBe(highlight);
-    expect(catcher()).not.toBeNull();
-    expect(ring()).toHaveClass("guide-dim");
-
-    const step = await pageStep("Create an empty repository on GitHub");
-    fireEvent.change(
-      within(step).getByLabelText(
-        /Created it\? Paste the address from your browser/,
-      ),
-      { target: { value: "https://github.com/acme/infra" } },
-    );
-    expect(
-      await within(highlight).findByRole("img", { name: "Done" }),
-    ).toBeVisible();
-    expect(catcher()).toBeNull();
-    expect(ring()).not.toHaveClass("guide-dim");
-    ringsAt("repo-address");
-
-    const save = within(step).getByRole("button", { name: "Continue" });
-    fireEvent.pointerDown(save, { pointerType: "mouse" });
-    fireEvent.click(save);
-    await waitFor(() =>
-      expect(saved).toEqual([{ onboarding: { repoUrl: REPO } }]),
-    );
-    expect(highlight).not.toBeInTheDocument();
   });
 
   // A keyboard user reaches the ringed element from the card: Tab from its
@@ -1360,16 +1145,15 @@ describe("Setup guide: hover explains, click shows the way", () => {
 
     const next = (
       await screen.findByText(
-        "AWS account connected. Next: step 2, Create an empty repository on GitHub.",
+        "AWS account connected. Next: step 2, Connect your GitHub account.",
       )
     ).closest('[data-slot="callout"]');
     const go = within(next).getByRole("button", { name: "Continue setup" });
     expect(go).toHaveAttribute("data-variant", "secondary");
+    vi.mocked(startConnect).mockClear();
     fireEvent.click(go);
-    expect(screen.getByTestId("location")).toHaveTextContent("/get-started");
-    expect(
-      await findHighlight("Create the repository on GitHub"),
-    ).toBeInTheDocument();
+    // Step 2 happens on GitHub, back to the Get started page afterwards.
+    expect(startConnect).toHaveBeenCalledWith("/get-started");
   });
 
   // The explanation also teaches the place: where the current step is
@@ -1398,11 +1182,13 @@ describe("Setup guide: hover explains, click shows the way", () => {
     );
     await waitFor(() => expect(aws).not.toBeInTheDocument());
 
-    const repo = await explain("Create an empty repository on GitHub", 2);
-    expect(repo.lastElementChild).toHaveTextContent(`Saved address: ${REPO}`);
+    const github = await explain("Connect your GitHub account", 2);
+    expect(github.lastElementChild).toHaveTextContent(
+      "Each environment's form picks or creates its repository.",
+    );
     expect(
-      await stepRow("Create an empty repository on GitHub"),
-    ).not.toHaveAccessibleDescription(/Saved address/);
+      await stepRow("Connect your GitHub account"),
+    ).not.toHaveAccessibleDescription(/picks or creates/);
   });
 
   it("ends on Close and on a click elsewhere", async () => {
@@ -1543,7 +1329,7 @@ describe("Setup guide in the shell", () => {
     const popover = await screen.findByRole("dialog", { name: "Get started" });
     expect(popover).toHaveTextContent("20% done");
     expect(popover.querySelector('[aria-current="step"]')).toHaveAccessibleName(
-      "Create an empty repository on GitHub",
+      "Connect your GitHub account",
     );
     expect(
       within(popover).getByRole("link", { name: "View all steps" }),
@@ -1565,7 +1351,7 @@ describe("Setup guide in the shell", () => {
         .map((item) => within(item).getByRole("button").textContent.trim()),
     ).toEqual([
       "Connect your AWS account",
-      "Create an empty repository on GitHub",
+      "Connect your GitHub account",
       "Describe your environment",
       "Send the code to your repository",
       "Start the deployment",

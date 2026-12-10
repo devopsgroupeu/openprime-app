@@ -20,6 +20,13 @@ import {
   formatDateTime,
   formatRelative,
 } from "@/components/shared/format";
+import { startConnect } from "../../services/githubService";
+
+// Connect GitHub leaves for GitHub: kept here, so the test sees where to.
+vi.mock("../../services/githubService", async (original) => ({
+  ...(await original()),
+  startConnect: vi.fn().mockResolvedValue(undefined),
+}));
 
 const prod = {
   id: "env-1",
@@ -839,8 +846,21 @@ describe("EnvironmentsPage across providers", () => {
 describe("EnvironmentsPage while the setup guide runs", () => {
   const REPO = "git@github.com:acme/infra.git";
   const KEY = [{ id: "cred-1", provider: "aws" }];
-  function serve({ credentials = [], onboarding } = {}) {
+  // GitHub connected (step 2): before the GitHub App, a saved repository
+  // address meant the same.
+  function serve({
+    credentials = [],
+    onboarding,
+    github = Boolean(onboarding?.repoUrl),
+  } = {}) {
     server.use(
+      http.get("*/github/installations", () =>
+        HttpResponse.json({
+          installations: github
+            ? [{ id: "inst-1", accountLogin: "acme", revoked: false }]
+            : [],
+        }),
+      ),
       http.get("*/cloud-credentials", () => HttpResponse.json({ credentials })),
       http.get("*/users/me/preferences", () =>
         HttpResponse.json({ preferences: onboarding ? { onboarding } : {} }),
@@ -912,7 +932,7 @@ describe("EnvironmentsPage while the setup guide runs", () => {
     expect(panel).toHaveTextContent("0% done");
     expect(steps(panel)).toEqual([
       "Connect your AWS account",
-      "Create an empty repository on GitHub",
+      "Connect your GitHub account",
       "Describe your environment",
       "Send the code to your repository",
       "Start the deployment",
@@ -971,18 +991,18 @@ describe("EnvironmentsPage while the setup guide runs", () => {
       within(panel).getByRole("img", { name: "Done" }),
     );
     expect(panel.querySelector('[aria-current="step"]')).toHaveTextContent(
-      "Create an empty repository on GitHub",
+      "Connect your GitHub account",
     );
     expect(panel.querySelectorAll('[data-slot="step-locked"]')).toHaveLength(3);
 
+    vi.mocked(startConnect).mockClear();
     fireEvent.click(
       within(panel).getByRole("button", {
-        name: "Start step 2: Create a repository",
+        name: "Start step 2: Connect GitHub",
       }),
     );
-    expect(await screen.findByTestId("location")).toHaveTextContent(
-      "/get-started",
-    );
+    // Off to GitHub, back to the Get started page afterwards.
+    expect(startConnect).toHaveBeenCalledWith("/get-started");
   });
 
   it("starts step 3 in the wizard", async () => {

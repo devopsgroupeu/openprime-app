@@ -6,7 +6,6 @@ import {
   addCredentialsPoint,
   awsPoints,
   pushPoint,
-  repoPoints,
   whereHint,
   wizardPoints,
 } from "./guideSteps";
@@ -14,8 +13,6 @@ import {
 export { SETTINGS_CREDENTIALS };
 export const WIZARD_CREATE = "/environments/create";
 export const GET_STARTED = "/get-started";
-// Step 2's address field on the Get started page (GuideStepBody).
-export const REPO_TARGET = "repo-address";
 
 const detailIdOf = (pathname) => {
   const id = pathname.match(/^\/environments\/([^/]+)\/?$/)?.[1];
@@ -40,9 +37,8 @@ const NONE = {
  * rings), the finished ones that share one line (`doneItems`), the wizard's
  * "go back" hint and the step's description (in the wizard, which part the
  * user is in). `tourPoints` are what the highlight walks through with Next:
- * the points, step 2's Open GitHub, address field and Continue on the Get
- * started page, or step 1's Add credentials on Settings, Cloud credentials
- * (until its dialog opens). Those two tours are not points: they get no
+ * the points, or step 1's Add credentials on Settings, Cloud credentials
+ * (until its dialog opens). That tour is not points: it gets no
  * passive ring and no "Show me where". Shared by GuideHost, the step rows
  * and GuideStepBody, so they always agree.
  */
@@ -63,7 +59,12 @@ export function useGuidePoints() {
     points = awsPoints(guide.awsProgress);
   } else if (current === "environment" && onWizard) {
     points = wizardPoints(guide.wizard);
-  } else if (current === "push" && detailEnv) {
+  } else if (
+    current === "push" &&
+    detailEnv &&
+    String(detailEnv.id) === String(guide.focus?.id)
+  ) {
+    // Only on the environment the guide follows.
     points = [pushPoint(detailEnv)];
   }
   const point = points?.find((item) => !item.done) ?? null;
@@ -72,9 +73,7 @@ export function useGuidePoints() {
   const doneItems = (points || []).filter((item) => item.done && !item.link);
 
   let tourPoints = points;
-  if (current === "repo" && pathname === GET_STARTED) {
-    tourPoints = repoPoints(guide.repoProgress);
-  } else if (
+  if (
     current === "aws" &&
     pathname === SETTINGS_CREDENTIALS &&
     !guide.awsProgress

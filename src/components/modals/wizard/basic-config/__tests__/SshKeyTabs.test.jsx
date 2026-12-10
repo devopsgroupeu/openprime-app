@@ -285,6 +285,31 @@ describe("SshKeyTabs", () => {
     ).toHaveLength(1);
   });
 
+  it("names GitLab's write box and links its deploy keys", () => {
+    render(
+      <SshKeyTabs
+        sshKeys={controller()}
+        gitRepository={{ url: "git@gitlab.com:acme/platform/infra.git" }}
+      />,
+    );
+    const panel = within(
+      screen.getByRole("tabpanel", { name: "Generate in browser" }),
+    );
+    expect(
+      panel.getByText("Grant write permissions to this key").closest("p"),
+    ).toHaveTextContent(
+      "Add the public key to your repository's deploy keys and tick Grant write permissions to this key; without it the push is refused.",
+    );
+    expect(
+      panel.getByRole("link", {
+        name: "Open deploy keys for acme/platform/infra",
+      }),
+    ).toHaveAttribute(
+      "href",
+      "https://gitlab.com/acme/platform/infra/-/settings/repository#js-deploy-keys-settings",
+    );
+  });
+
   it("keeps the pasted key as an editable private-key input with existing-key help", () => {
     const sshKeys = controller({ mode: "manual" });
     render(

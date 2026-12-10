@@ -1,12 +1,17 @@
+import { gitProviderOf } from "../../config/logos";
 // What the setup guide says (OP-283). Written for someone without a technical
 // background: one sentence per step and one button. Steps that happen inside
 // OpenPrime are split into "points": one thing to do, the element it is done on
 // (its data-guide name, which the highlight rings) and the sentence shown next
 // to it. Pure functions, so the dock and its tests read the same table.
 
-import { deployKeysLink } from "../../utils/repoAddress";
+export const STEP_ORDER = ["aws", "github", "environment", "push", "deploy"];
 
-export const STEP_ORDER = ["aws", "repo", "environment", "push", "deploy"];
+// Two parts: the account is set up once (AWS, GitHub); the environment steps
+// follow one environment at a time (OnboardingContext's `focus`), so they
+// start again for every new environment.
+export const ACCOUNT_STEPS = ["aws", "github"];
+export const ENVIRONMENT_STEPS = ["environment", "push", "deploy"];
 
 // Where AWS accounts are kept: step 1 is done there (Settings, Cloud
 // credentials), so the user also knows where to find it later.
@@ -17,7 +22,7 @@ export const SETTINGS_CREDENTIALS = "/settings/cloud-credentials";
 // for it); `action`, the label of its row's one primary button; `start`, the
 // short action in the setup panel's "Start step N: <start>"; `found`, where
 // it is once done (a link when OpenPrime has a page for it; step 4's goes to
-// the environment that was pushed, step 2 shows the saved address after it).
+// the environment that was pushed).
 export const STEPS = {
   aws: {
     title: "Connect your AWS account",
@@ -32,18 +37,17 @@ export const STEPS = {
       to: SETTINGS_CREDENTIALS,
     },
   },
-  repo: {
-    title: "Create an empty repository on GitHub",
+  github: {
+    title: "Connect your GitHub account",
     description:
-      "Your infrastructure code will live there. Create it empty and private.",
-    // The push copies the generated tree over a clone of the branch, so files
-    // with the same path are replaced (backend environmentService push).
-    note: "Already have one? Paste its address instead. Files with the same name, such as README.md, get replaced.",
-    doneText: "Repository ready.",
-    where: { text: "On GitHub, then here" },
-    action: "Show me how",
-    start: "Create a repository",
-    found: { text: "Saved address:" },
+      "Your infrastructure code lives in a GitHub repository. Connect GitHub once and choose which repositories OpenPrime may use.",
+    doneText: "GitHub connected.",
+    where: { text: "On GitHub, then back here" },
+    action: "Connect GitHub",
+    start: "Connect GitHub",
+    found: {
+      text: "Each environment's form picks or creates its repository.",
+    },
   },
   environment: {
     title: "Describe your environment",
@@ -68,7 +72,7 @@ export const STEPS = {
   deploy: {
     title: "Start the deployment",
     description:
-      "Your repository's pipeline builds everything in your AWS account. It is set up, started and approved on GitHub; the guide has every link and value ready.",
+      "Your repository's pipeline builds everything in your AWS account. You start it and approve it on GitHub; the guide links every page.",
     doneText: "Deployment started.",
     where: { text: "On GitHub, in your repository's Actions tab" },
     action: "Open the deployment guide",
@@ -81,7 +85,7 @@ export const STEPS = {
 
 // The guide is done in order: the current step is the first one not done,
 // and a step after it that is not done yet waits for it ("locked"). A later
-// step done early (a repository saved before AWS) stays done. `steps` is the
+// step done early (GitHub connected before AWS) stays done. `steps` is the
 // onboarding context's list ({ id, done } in STEP_ORDER).
 export const stepStatus = (steps, id) => {
   const step = steps.find((item) => item.id === id);
@@ -107,8 +111,6 @@ export const lockedHint = (steps) => {
   return first ? `Do step ${first.number} first: ${first.title}.` : null;
 };
 
-export const GITHUB_NEW_REPO_URL = "https://github.com/new";
-
 // Step 1's tour on Settings, Cloud credentials: one point, the page's Add
 // credentials button. It ends when the dialog opens; the dialog's own steps
 // (awsPoints) take over. `placement: "below"` puts the highlight's card
@@ -122,45 +124,46 @@ export const addCredentialsPoint = {
   done: false,
 };
 
-// Step 2's tour on the Get started page: Open GitHub, the address field and
-// Continue. The guide cannot see GitHub, so opening it counts as done (kept
-// in the page's memory, like the deploy keys link); the address is done once
-// the field has one. The cards of Open GitHub and Continue go below them,
-// clear of the step's title and of the address just pasted.
-export const repoPoints = ({ opened, address } = {}) => [
-  {
-    label: "Create the repository on GitHub",
-    target: "repo-open-github",
-    text: "Click Open GitHub. GitHub opens in a new tab. Give the repository a name, choose Private, leave Add a README file off and click Create repository.",
-    placement: "below",
-    done: Boolean(opened),
-  },
-  {
-    label: "Paste its address",
-    target: "repo-address",
-    text: "GitHub then shows your new repository. Copy its address from your browser's address bar and paste it here.",
-    done: Boolean(address),
-  },
-  {
-    label: "Save it",
-    target: "repo-save",
-    text: "Click Continue. The wizard fills this address in for you in step 3.",
-    placement: "below",
-    done: false,
-  },
-];
-
-// The four parts of the deploy guide (DeployGuideDialog), also listed on the
-// Get started page before the user opens it.
-export const DEPLOY_PARTS = [
+// The parts of the deploy guide (DeployGuideDialog), also listed on the Get
+// started page before the user opens it. On a repository connected through
+// the GitHub App, OpenPrime set the Argo CD key and the pipeline's secrets
+// when it pushed: only starting and approving are left.
+export const DEPLOY_PARTS = ["Start the pipeline", "Approve it, twice"];
+// An environment on an SSH repository sets them by hand first.
+export const MANUAL_DEPLOY_PARTS = [
   "Let Argo CD read your repository",
   "Give the pipeline its three secrets",
+  ...DEPLOY_PARTS,
+];
+// The same on GitLab, whose pipeline (templates/.gitlab-ci.yml) reads CI/CD
+// variables and stops at three manual jobs instead of two approval issues.
+export const GITLAB_DEPLOY_PARTS = [
+  "Let Argo CD read your repository",
+  "Give the pipeline its three variables",
   "Start the pipeline",
-  "Approve it, twice",
+  "Run the three manual jobs",
 ];
 
 export const repoUrlOf = (env) =>
   (env?.git_repository || env?.gitRepository)?.url || "";
+
+// Whether OpenPrime manages the environment's repository (GitHub App).
+export const managedRepoOf = (env) =>
+  (env?.git_repository || env?.gitRepository)?.provider === "github-app";
+
+// "github-app", "gitlab" or "github" (any other SSH host follows GitHub's
+// steps without links).
+export const deployHostOf = (env) => {
+  if (!env || managedRepoOf(env)) return "github-app";
+  return gitProviderOf(repoUrlOf(env)) === "gitlab" ? "gitlab" : "github";
+};
+
+export const deployPartsOf = (env) =>
+  ({
+    "github-app": DEPLOY_PARTS,
+    gitlab: GITLAB_DEPLOY_PARTS,
+    github: MANUAL_DEPLOY_PARTS,
+  })[deployHostOf(env)];
 
 // The three parts of the AWS connect dialog. Progress only moves forward: a
 // user who opened CloudShell by hand and copied the command has done both.
@@ -192,10 +195,9 @@ export const awsPoints = ({ opened, copied, parsed } = {}) => [
       },
 ];
 
-// What matters in the wizard, in the order it is done. Name, state storage,
-// repository and key are all in its first part.
+// What matters in the wizard, in the order it is done. Name, state storage
+// and repository are all in its first part.
 export const wizardPoints = (wizard) => {
-  const deployKeys = deployKeysLink(wizard.repoUrl);
   return [
     {
       label: "Name it",
@@ -214,34 +216,15 @@ export const wizardPoints = (wizard) => {
       text: "Click Create backend. OpenPrime makes a private S3 bucket in your AWS account where Terraform keeps track of what it built. The pipeline cannot run without it.",
       done: Boolean(wizard.backendReady),
     },
+    // Connect GitHub (when not connected yet) and the picker are one field:
+    // the wizard rings whichever of the two is there.
     {
-      label: "Paste your repository address",
+      label: "Add a repository",
       part: 1,
-      target: "wizard-repo-url",
-      text: "Paste your repository's SSH address. It starts with git@github.com:",
+      target: "wizard-repo",
+      text: "Click Connect GitHub if it asks, then pick your repository or create a new one. OpenPrime pushes to it and sets up its pipeline. With an SSH deploy key, enter the repository's SSH address and add the key.",
       done: Boolean(wizard.repoUrl?.trim()),
     },
-    {
-      label: "Copy the key",
-      part: 1,
-      target: "wizard-public-key",
-      text: "Copy this key with the copy button. Next, you add it to your repository on GitHub.",
-      done: Boolean(wizard.keyCopied || wizard.keyEntered),
-    },
-    // Only where the page that takes the key can be linked (github.com). The
-    // guide cannot see GitHub, so opening that page counts as done.
-    ...(deployKeys
-      ? [
-          {
-            label: "Add it on GitHub",
-            part: 1,
-            target: "wizard-deploy-keys-link",
-            text: "This opens the page on GitHub where the key goes. Paste the key, tick Allow write access and click Add key. Without write access, OpenPrime cannot send your code to the repository.",
-            link: deployKeys,
-            done: Boolean(wizard.deployKeysOpened || wizard.keyEntered),
-          },
-        ]
-      : []),
     {
       label: "Click Create environment",
       part: null,
@@ -277,15 +260,14 @@ export const whereHint = (point, wizard) =>
 // What the Get started page lists under the current step before the user
 // starts it: what they then do, where the step is done, in order. Labels
 // only, no ticks: those show where the step is done (Settings' dialog, the
-// wizard, the environment's page). Step 2's form is on the page itself.
-// The wizard leaves out what is filled in already (the repository saved in
-// step 2).
-export const stepPreview = (step, { repoUrl = "", pushTarget = null } = {}) => {
+// wizard, the environment's page). Step 2 has nothing to list: GitHub
+// shows its own pages.
+export const stepPreview = (step, { pushTarget = null } = {}) => {
   const labels = (points) =>
     points.filter((point) => !point.done).map((point) => point.label);
   if (step === "aws") return labels([addCredentialsPoint, ...awsPoints()]);
-  if (step === "environment") return labels(wizardPoints({ repoUrl }));
+  if (step === "environment") return labels(wizardPoints({}));
   if (step === "push") return pushTarget ? [pushPoint(pushTarget).label] : [];
-  if (step === "deploy") return DEPLOY_PARTS;
+  if (step === "deploy") return deployPartsOf(pushTarget);
   return [];
 };

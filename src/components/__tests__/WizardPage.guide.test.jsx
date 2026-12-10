@@ -11,11 +11,8 @@ import WizardPage from "../WizardPage";
 import AppLayout from "../layout/AppLayout";
 import GuideHost from "../onboarding/GuideHost";
 import GuideSidebarCard from "../onboarding/GuideSidebarCard";
-import { generateSshKeyPair } from "../../utils/sshKeyPair";
 import { http, HttpResponse } from "msw";
 import { server } from "../../mocks/server";
-
-vi.mock("../../utils/sshKeyPair", () => ({ generateSshKeyPair: vi.fn() }));
 
 // The wizard opened while the setup guide (OP-283) is running: the MSW
 // fixtures give the account a saved AWS key and no environments, so the guide
@@ -109,6 +106,13 @@ const SAVED_KEY = "aws-sandbox - 123456789012 (default)";
 const findCard = () => screen.findByRole("region", { name: "Get started" });
 const currentPoint = (card) => card.querySelector('[aria-current="step"]');
 
+// The GitHub picker (MSW: one connected account, two repositories).
+async function pickRepository(fullName) {
+  const picker = await screen.findByRole("combobox", { name: "Repository" });
+  await screen.findByRole("option", { name: fullName });
+  fireEvent.change(picker, { target: { value: fullName } });
+}
+
 async function createEnvironment({ guided = false } = {}) {
   fireEvent.change(await screen.findByPlaceholderText("e.g. production"), {
     target: { value: "guided" },
@@ -119,12 +123,7 @@ async function createEnvironment({ guided = false } = {}) {
     await screen.findByDisplayValue(SAVED_KEY);
     fireEvent.click(screen.getByRole("button", { name: /Create backend/ }));
     await screen.findByText("Backend created.");
-    fireEvent.change(
-      screen.getByPlaceholderText("git@github.com:org/repo.git"),
-      {
-        target: { value: "git@github.com:acme/infra.git" },
-      },
-    );
+    await pickRepository("openprime/demo-infra");
   }
   for (let step = 0; step < 3; step += 1) {
     const next = screen.queryByRole("button", { name: /Continue/i });
@@ -137,57 +136,27 @@ async function createEnvironment({ guided = false } = {}) {
 describe("WizardPage in the setup guide", () => {
   beforeEach(() => {
     localStorage.clear();
-    generateSshKeyPair.mockResolvedValue({
-      privateKey: "guided-private-key",
-      publicKey: "ssh-ed25519 guided-public-key",
-    });
   });
 
-  it("switches the repository section on and generates the deploy key", async () => {
+  it("switches the repository section on, with the GitHub picker", async () => {
     renderWizard({ onCreateEnvironment: vi.fn(), guided: true });
 
     expect(
-      await screen.findByPlaceholderText("git@github.com:org/repo.git"),
+      await screen.findByRole("combobox", { name: "Repository" }),
     ).toBeInTheDocument();
+    // No address or deploy key to enter: the GitHub App pushes.
     expect(
-      await screen.findByRole("tab", { name: "Generate in browser" }),
-    ).toHaveAttribute("aria-selected", "true");
+      screen.queryByPlaceholderText("git@github.com:org/repo.git"),
+    ).not.toBeInTheDocument();
     expect(
-      await screen.findByText("This generated key is selected for saving."),
-    ).toBeInTheDocument();
+      screen.queryByText(/OpenPrime pushes with this SSH key/),
+    ).not.toBeInTheDocument();
     // The pipeline needs remote state: the section is on, one click away.
     expect(
       screen.getByRole("button", { name: /Create backend/ }),
     ).toBeInTheDocument();
     // The guide sits where the wizard's own progress box was.
     expect(screen.queryByText("Overall Progress")).not.toBeInTheDocument();
-  });
-
-  it("fills in the repository address pasted into the guide in step 2", async () => {
-    server.use(
-      http.get("*/users/me/preferences", () =>
-        HttpResponse.json({
-          preferences: {
-            onboarding: { repoUrl: "git@github.com:acme/infra.git" },
-          },
-        }),
-      ),
-    );
-    renderWizard({ onCreateEnvironment: vi.fn(), guided: true });
-
-    expect(
-      await screen.findByDisplayValue("git@github.com:acme/infra.git"),
-    ).toBeInTheDocument();
-    // Next to the generated key: where on GitHub it goes.
-    expect(
-      await screen.findByRole("link", {
-        name: /Open deploy keys for acme\/infra/,
-      }),
-    ).toHaveAttribute(
-      "href",
-      "https://github.com/acme/infra/settings/keys/new",
-    );
-    expect(screen.getByText("Allow write access")).toBeVisible();
   });
 
   it("chooses the AWS key connected in step 1", async () => {
@@ -232,22 +201,17 @@ describe("WizardPage in the setup guide", () => {
     ).toBeInTheDocument();
   });
 
-  // "Copy the key" ticks on a copy that worked, as on main; the redesign's
-  // copy button reports it through onCopied.
-  it("moves the guide on to GitHub once the public key is copied", async () => {
+  it("moves the guide on to Create once a repository is picked", async () => {
+    // Step 2 of the guide is done: it is on "Describe your environment".
     server.use(
       http.get("*/users/me/preferences", () =>
         HttpResponse.json({
           preferences: {
-            onboarding: { repoUrl: "git@github.com:acme/infra.git" },
+            onboarding: { repoUrl: "git@github.com:openprime/demo-infra.git" },
           },
         }),
       ),
     );
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: vi.fn().mockResolvedValue(undefined) },
-      configurable: true,
-    });
     renderWizard({
       onCreateEnvironment: vi.fn(),
       guided: true,
@@ -262,15 +226,13 @@ describe("WizardPage in the setup guide", () => {
 
     const card = await findCard();
     await waitFor(() =>
-      expect(currentPoint(card)).toHaveTextContent("Copy the key"),
+      expect(currentPoint(card)).toHaveTextContent("Add a repository"),
     );
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Copy public key" }),
-    );
+    await pickRepository("openprime/demo-infra");
 
     await waitFor(() =>
-      expect(currentPoint(card)).toHaveTextContent("Add it on GitHub"),
+      expect(currentPoint(card)).toHaveTextContent("Click Create environment"),
     );
   });
 
@@ -331,22 +293,8 @@ describe("WizardPage in the setup guide", () => {
   });
 
   // Start over empties a restored draft: in the guide the wizard is filled in
-  // again (repository from step 2, state storage on, a new generated key),
-  // and the old key's "copied" tick does not carry over to the new key.
-  it("prefills again after Start over and forgets the discarded key's ticks", async () => {
-    server.use(
-      http.get("*/users/me/preferences", () =>
-        HttpResponse.json({
-          preferences: {
-            onboarding: { repoUrl: "git@github.com:acme/infra.git" },
-          },
-        }),
-      ),
-    );
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: vi.fn().mockResolvedValue(undefined) },
-      configurable: true,
-    });
+  // again (state storage and repository sections on, nothing picked).
+  it("prefills again after Start over", async () => {
     localStorage.setItem(
       "op-wizard-draft:mock-user-1",
       JSON.stringify({
@@ -358,46 +306,26 @@ describe("WizardPage in the setup guide", () => {
         terraformBackend: { enabled: true, bucketName: "half-state" },
         gitRepository: {
           enabled: true,
-          url: "git@github.com:acme/infra.git",
+          provider: "github-app",
+          installationId: "inst-mock-1",
+          owner: "openprime",
+          name: "platform",
+          url: "git@github.com:openprime/platform.git",
           branch: "main",
-          sshKey: "",
         },
       }),
     );
     renderInShell();
-    const card = await findCard();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Copy public key" }),
-    );
-    await waitFor(() =>
-      expect(currentPoint(card)).toHaveTextContent("Add it on GitHub"),
-    );
+    const picker = await screen.findByRole("combobox", { name: "Repository" });
+    await waitFor(() => expect(picker).toHaveValue("openprime/platform"));
 
     fireEvent.click(screen.getByRole("button", { name: "Start over" }));
 
     expect(await screen.findByLabelText("Name")).toHaveValue("");
     expect(
-      await screen.findByDisplayValue("git@github.com:acme/infra.git"),
-    ).toBeInTheDocument();
-    expect(
       screen.getByRole("button", { name: /Create backend/ }),
     ).toBeInTheDocument();
-    expect(
-      await screen.findByRole("tab", { name: "Generate in browser" }),
-    ).toHaveAttribute("aria-selected", "true");
-    await waitFor(() => expect(generateSshKeyPair).toHaveBeenCalledTimes(2));
-    expect(
-      await screen.findByText("This generated key is selected for saving."),
-    ).toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText("Name"), {
-      target: { value: "guided" },
-    });
-    await screen.findByDisplayValue(SAVED_KEY);
-    fireEvent.click(screen.getByRole("button", { name: /Create backend/ }));
-    await screen.findByText("Backend created.");
-    await waitFor(() =>
-      expect(currentPoint(card)).toHaveTextContent("Copy the key"),
-    );
+    const fresh = await screen.findByRole("combobox", { name: "Repository" });
+    await waitFor(() => expect(fresh).toHaveValue(""));
   });
 });

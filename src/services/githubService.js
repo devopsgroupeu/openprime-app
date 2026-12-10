@@ -1,0 +1,60 @@
+import authService from "./authService";
+
+// The OpenPrime GitHub App (backend /api/github). The wizard connects GitHub
+// and picks or creates the repository with it; OpenPrime then pushes with the
+// App, so no deploy key is entered by hand.
+
+export const RETURN_TO_KEY = "openprime.github.returnTo";
+
+export const githubStatus = () =>
+  authService.get("/github/status").then((res) => Boolean(res?.enabled));
+
+export const listInstallations = () =>
+  authService
+    .get("/github/installations")
+    .then((res) => (res.installations || []).filter((i) => !i.revoked));
+
+export const listRepositories = (installationId) =>
+  authService
+    .get(`/github/installations/${installationId}/repositories`)
+    .then((res) => res.repositories || []);
+
+export const createRepository = (installationId, name) =>
+  authService
+    .post(`/github/installations/${installationId}/repositories`, { name })
+    .then((res) => res.repository);
+
+export const connectGithub = (body) =>
+  authService.post("/github/connect", body);
+
+// The SSH address Argo CD pulls with; the push itself goes through the App.
+export const sshAddress = (owner, name) =>
+  `git@github.com:${owner}/${name}.git`;
+
+// Only a path inside the app is a place to come back to.
+export const safeReturnTo = (value) =>
+  typeof value === "string" && /^\/(?!\/)/.test(value)
+    ? value
+    : "/environments/create";
+
+// Leave for GitHub (authorize, and install when the App is not installed
+// yet); GitHub comes back to /github/callback, which returns to `returnTo`.
+export async function startConnect(returnTo) {
+  const { url } = await authService.get("/github/authorize-url");
+  try {
+    sessionStorage.setItem(RETURN_TO_KEY, returnTo);
+  } catch {
+    /* private mode: the callback returns to the wizard */
+  }
+  window.location.assign(url);
+}
+
+export function takeReturnTo() {
+  try {
+    const value = sessionStorage.getItem(RETURN_TO_KEY);
+    sessionStorage.removeItem(RETURN_TO_KEY);
+    return safeReturnTo(value);
+  } catch {
+    return safeReturnTo(null);
+  }
+}

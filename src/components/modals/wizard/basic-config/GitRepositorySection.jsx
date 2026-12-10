@@ -1,6 +1,9 @@
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { gitHost, gitLogo, gitProviderOf } from "../../../../config/logos";
+import { githubStatus } from "../../../../services/githubService";
+import { useOnboarding } from "../../../../contexts/OnboardingContext";
+import { Callout } from "@/components/shared/callout";
 import { LogoTile } from "@/components/shared/logo-tile";
 import {
   SettingsRow,
@@ -18,9 +21,15 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { FieldControl, invalidProps } from "./FieldControl";
 import GitFlow from "./GitFlow";
+import GithubRepositoryField from "./GithubRepositoryField";
 import SshKeyTabs from "./SshKeyTabs";
 
 const Code = ({ children }) => (
@@ -99,18 +108,98 @@ function CiRequirements({ isGitLab, isGitLabCom }) {
   );
 }
 
+// What the user types in for an SSH repository, cleared when it moves to the
+// GitHub App and back, so neither carries the other's fields to the backend.
+const APP_FIELDS = {
+  provider: undefined,
+  installationId: undefined,
+  owner: undefined,
+  name: undefined,
+};
+
 // Git repository section of the wizard's Basics step. Presentational: env
 // state is owned by the parent BasicConfigStep; `urlError` is the delivery
-// gap of an empty URL while the section is on (shown, never blocking).
-const GitRepositorySection = ({ newEnv, setNewEnv, sshKeys, urlError }) => {
+// gap of no repository while the section is on (shown, never blocking).
+//
+// Two ways to a repository. With the OpenPrime GitHub App configured on this
+// installation, the user connects GitHub and picks or creates a repository;
+// OpenPrime pushes with the App and sets the keys and secrets. Without the
+// App (self-hosted installs), on GitLab or another Git host, and for an
+// environment that already uses one, the SSH address and a deploy key, as
+// before the App. `sshKeys` is the useSshKeyGeneration controller.
+const GitRepositorySection = ({
+  newEnv,
+  setNewEnv,
+  sshKeys,
+  urlError,
+  isEditMode = false,
+}) => {
   const id = useId();
   const git = newEnv.gitRepository;
+  const setGit = (changes) =>
+    setNewEnv((prev) => ({
+      ...prev,
+      gitRepository: { ...prev.gitRepository, ...changes },
+    }));
+
+  // Whether this OpenPrime has a GitHub App: null until known.
+  const [appEnabled, setAppEnabled] = useState(null);
+  useEffect(() => {
+    let active = true;
+    githubStatus()
+      .then((on) => active && setAppEnabled(on))
+      .catch(() => active && setAppEnabled(false));
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const sshRepository =
+    Boolean(git?.url?.trim()) && git?.provider !== "github-app";
+  const [chosen, setChosen] = useState(null);
+  // Chosen in the setup guide's step 2 for GitLab or another Git host.
+  const preferSsh = Boolean(useOnboarding()?.sshRepository);
+  // An SSH repository shows at once; otherwise wait to know about the App.
+  let mode = null;
+  if (appEnabled) {
+    mode = chosen || (sshRepository || preferSsh ? "ssh" : "app");
+  } else if (appEnabled === false || sshRepository) mode = "ssh";
+
+  const choose = (next) => {
+    if (next === mode) return;
+    setChosen(next);
+    setGit(
+      next === "ssh"
+        ? { ...APP_FIELDS, url: "", sshKey: "" }
+        : { url: "", sshKey: "" },
+    );
+  };
+
   // The rule that picks the logo; self-hosted GitLab is recognised only by
   // "gitlab" in its host name.
   const isGitLab = gitProviderOf(git?.url) === "gitlab";
   const isGitLabCom = gitHost(git?.url) === "gitlab.com";
-  const setGit = (changes) =>
-    setNewEnv({ ...newEnv, gitRepository: { ...git, ...changes } });
+
+  const branchRow = (
+    <SettingsRow
+      title="Branch or revision"
+      controlId={`${id}-branch`}
+      description={
+        mode === "app"
+          ? "Where OpenPrime pushes and what Argo CD tracks, e.g. main."
+          : "What Argo CD tracks, e.g. main, HEAD or v1.2.0."
+      }
+      control={
+        <Input
+          id={`${id}-branch`}
+          className="font-mono sm:w-72"
+          placeholder="main"
+          value={git?.branch || ""}
+          onChange={(e) => setGit({ branch: e.target.value })}
+        />
+      }
+    />
+  );
 
   return (
     <SettingsSection
@@ -121,12 +210,7 @@ const GitRepositorySection = ({ newEnv, setNewEnv, sshKeys, urlError }) => {
           aria-label="Push to a git repository"
           checked={git?.enabled || false}
           onCheckedChange={(checked) =>
-            setGit({
-              enabled: checked,
-              url: git?.url || "",
-              branch: git?.branch || "main",
-              sshKey: git?.sshKey || "",
-            })
+            setGit({ enabled: checked, branch: git?.branch || "main" })
           }
         />
       }
@@ -134,60 +218,102 @@ const GitRepositorySection = ({ newEnv, setNewEnv, sshKeys, urlError }) => {
       {git?.enabled && (
         <>
           <GitFlow
-            url={git.url}
+            url={git.url || (mode === "app" ? "git@github.com:" : "")}
             argoCd={Boolean(newEnv.services?.eks?.enabled)}
           />
           <SettingsRowGroup>
-            <SettingsRow
-              title="Repository URL"
-              controlId={`${id}-url`}
-              description="The SSH URL OpenPrime pushes to."
-              control={
-                <FieldControl id={`${id}-url`} error={urlError}>
-                  {/* The provider's logo once the host is GitHub or GitLab.
-                      The setup guide rings the whole field. */}
-                  <InputGroup data-guide="wizard-repo-url">
-                    <InputGroupAddon>
-                      <LogoTile {...gitLogo(git?.url)} size="xs" />
-                    </InputGroupAddon>
-                    <InputGroupInput
-                      id={`${id}-url`}
-                      className="font-mono"
-                      placeholder="git@github.com:org/repo.git"
-                      value={git?.url || ""}
-                      {...invalidProps(`${id}-url`, urlError)}
-                      onChange={(e) => setGit({ url: e.target.value })}
-                    />
-                  </InputGroup>
-                </FieldControl>
-              }
-            />
-            <SettingsRow
-              title="Branch or revision"
-              controlId={`${id}-branch`}
-              description="What Argo CD tracks, e.g. main, HEAD or v1.2.0."
-              control={
-                <Input
-                  id={`${id}-branch`}
-                  className="font-mono sm:w-72"
-                  placeholder="main"
-                  value={git?.branch || ""}
-                  onChange={(e) => setGit({ branch: e.target.value })}
+            {appEnabled && (
+              <SettingsRow
+                title="Connect with"
+                controlId={`${id}-mode`}
+                description="GitHub through the OpenPrime GitHub App, or any Git host with an SSH deploy key."
+                control={
+                  <div className="w-full sm:w-72 [&>[data-slot=native-select-wrapper]]:w-full">
+                    <NativeSelect
+                      id={`${id}-mode`}
+                      value={mode}
+                      onChange={(e) => choose(e.target.value)}
+                    >
+                      <NativeSelectOption value="app">
+                        GitHub App
+                      </NativeSelectOption>
+                      <NativeSelectOption value="ssh">
+                        SSH deploy key
+                      </NativeSelectOption>
+                    </NativeSelect>
+                  </div>
+                }
+              />
+            )}
+            {mode === null && (
+              <SettingsRow
+                title="Repository"
+                control={<Skeleton className="h-8 w-full sm:w-72" />}
+              />
+            )}
+            {mode === "app" && (
+              <>
+                <GithubRepositoryField
+                  git={git}
+                  onPick={setGit}
+                  error={urlError}
+                  isEditMode={isEditMode}
                 />
-              }
-            />
-            <SettingsRow
-              fullWidth
-              title="Deploy key"
-              description="OpenPrime pushes with this SSH key, so it needs write access."
-              control={
-                <div className="w-full">
-                  <SshKeyTabs sshKeys={sshKeys} gitRepository={git} />
-                </div>
-              }
-            />
-            <CiRequirements isGitLab={isGitLab} isGitLabCom={isGitLabCom} />
+                {branchRow}
+              </>
+            )}
+            {mode === "ssh" && (
+              <>
+                <SettingsRow
+                  title="Repository URL"
+                  controlId={`${id}-url`}
+                  description="The SSH URL OpenPrime pushes to."
+                  control={
+                    <FieldControl id={`${id}-url`} error={urlError}>
+                      {/* The provider's logo once the host is GitHub or
+                          GitLab. The setup guide rings the whole field. */}
+                      <InputGroup data-guide="wizard-repo">
+                        <InputGroupAddon>
+                          <LogoTile {...gitLogo(git?.url)} size="xs" />
+                        </InputGroupAddon>
+                        <InputGroupInput
+                          id={`${id}-url`}
+                          className="font-mono"
+                          placeholder="git@github.com:org/repo.git"
+                          value={git?.url || ""}
+                          {...invalidProps(`${id}-url`, urlError)}
+                          onChange={(e) => setGit({ url: e.target.value })}
+                        />
+                      </InputGroup>
+                    </FieldControl>
+                  }
+                />
+                {branchRow}
+                <SettingsRow
+                  fullWidth
+                  title="Deploy key"
+                  description="OpenPrime pushes with this SSH key, so it needs write access."
+                  control={
+                    <div className="w-full">
+                      <SshKeyTabs sshKeys={sshKeys} gitRepository={git} />
+                    </div>
+                  }
+                />
+                <CiRequirements isGitLab={isGitLab} isGitLabCom={isGitLabCom} />
+              </>
+            )}
           </SettingsRowGroup>
+          {/* The push sets the pipeline's secrets itself (the backend's
+              githubDeliveryService): say whose key goes there. */}
+          {mode === "app" && (
+            <Callout variant="info">
+              On every push, OpenPrime puts the access key of this
+              environment&apos;s AWS account into the repository&apos;s Actions
+              secrets (AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY), so the
+              pipeline can build in AWS. Anyone who can change this
+              repository&apos;s workflows can use that key.
+            </Callout>
+          )}
         </>
       )}
     </SettingsSection>

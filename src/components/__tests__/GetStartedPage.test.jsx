@@ -15,9 +15,17 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import GuideHost from "../onboarding/GuideHost";
 import GuideSidebarCard from "../onboarding/GuideSidebarCard";
 import GetStartedPage from "../GetStartedPage";
+import { startConnect } from "../../services/githubService";
+
+// Connect GitHub leaves for GitHub: kept here, so the test sees where to.
+vi.mock("../../services/githubService", async (original) => ({
+  ...(await original()),
+  startConnect: vi.fn().mockResolvedValue(undefined),
+}));
 
 // The setup guide as a page (/get-started): the progress, then the five steps
-// as expandable rows with each step's body. Driven by the real
+// in two parts (the account once, then one environment at a time) as
+// expandable rows with each step's body. Driven by the real
 // OnboardingProvider over MSW, with the shell's GuideHost for the deploy
 // dialog and the highlight.
 
@@ -29,10 +37,28 @@ const PUSHED = {
   last_push_status: "succeeded",
 };
 
+const INSTALLATION = {
+  id: "inst-1",
+  installationId: 42,
+  accountLogin: "acme",
+  revoked: false,
+};
+
 let saved;
-function serve({ credentials = [], onboarding } = {}) {
+// `github`: GitHub connected (step 2). Before the GitHub App, step 2 was a
+// repository address saved in the preferences; a test that saves one means
+// the same: the step done.
+function serve({
+  credentials = [],
+  onboarding,
+  github = Boolean(onboarding?.repoUrl),
+} = {}) {
   saved = [];
   server.use(
+    http.get("*/github/status", () => HttpResponse.json({ enabled: true })),
+    http.get("*/github/installations", () =>
+      HttpResponse.json({ installations: github ? [INSTALLATION] : [] }),
+    ),
     http.get("*/cloud-credentials", () => HttpResponse.json({ credentials })),
     http.get("*/users/me/preferences", () =>
       HttpResponse.json({ preferences: onboarding ? { onboarding } : {} }),
@@ -83,11 +109,19 @@ function page({
   );
 }
 
-const findCard = () =>
-  screen.findByRole("region", { name: "Set up OpenPrime" });
+// Both parts of the guide: the account card and the environment card.
+const findCard = async () =>
+  (await screen.findByRole("region", { name: "Set up your account" }))
+    .parentElement;
+const accountCard = () =>
+  screen.getByRole("region", { name: "Set up your account" });
+const environmentCard = () =>
+  screen.getByRole("region", { name: /^Your (first )?environment$/ });
 // A step's row: the button in its h3.
 const row = (card, title) =>
-  within(card).getByRole("button", { name: new RegExp(title) });
+  within(
+    within(card).getByRole("heading", { level: 3, name: new RegExp(title) }),
+  ).getByRole("button");
 const hero = () => screen.getByText("steps done").closest("p");
 
 describe("GetStartedPage", () => {
@@ -100,13 +134,15 @@ describe("GetStartedPage", () => {
       name: "Get started with OpenPrime",
     });
     expect(
-      screen.getByText("Five steps from sign-up to a running environment."),
+      screen.getByText(
+        "Connect your accounts once, then take each environment from its form to its deployment.",
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("status", { name: "Loading your setup steps" }),
     ).toHaveAttribute("aria-busy", "true");
     expect(
-      screen.queryByRole("region", { name: "Set up OpenPrime" }),
+      screen.queryByRole("region", { name: "Set up your account" }),
     ).not.toBeInTheDocument();
     // The hero waits too, out of the accessibility tree.
     expect(screen.queryByText("steps done").closest("p")).toBeNull();
@@ -127,21 +163,25 @@ describe("GetStartedPage", () => {
     expect(document.title).toBe("Get started - OpenPrime");
   });
 
-  it("lists the five steps with what is done and where the user is", async () => {
+  it("lists the five steps in two parts with what is done and where the user is", async () => {
     serve({ credentials: KEY });
     render(page());
 
     const card = await findCard();
     expect(hero()).toHaveTextContent("1 / 5 steps done");
-    expect(card).toHaveTextContent("1 / 5");
-    expect(card).toHaveTextContent("20% done");
-    expect(
-      within(card)
+    expect(accountCard()).toHaveTextContent("1 / 2");
+    expect(accountCard()).toHaveTextContent("50% done");
+    expect(environmentCard()).toHaveAccessibleName("Your first environment");
+    expect(environmentCard()).toHaveTextContent("0 / 3");
+    const titles = (part) =>
+      within(part)
         .getAllByRole("heading", { level: 3 })
-        .map((h) => h.textContent.trim()),
-    ).toEqual([
+        .map((h) => h.textContent.trim());
+    expect(titles(accountCard())).toEqual([
       "Connect your AWS account",
-      "Create an empty repository on GitHub",
+      "Connect your GitHub account",
+    ]);
+    expect(titles(environmentCard())).toEqual([
       "Describe your environment",
       "Send the code to your repository",
       "Start the deployment",
@@ -151,9 +191,9 @@ describe("GetStartedPage", () => {
     expect(aws).toHaveAccessibleName("Done Connect your AWS account");
     expect(aws).not.toHaveAttribute("aria-current");
 
-    const repo = row(card, "Create an empty repository on GitHub");
-    expect(repo).toHaveAccessibleName("Create an empty repository on GitHub");
-    expect(repo).toHaveAttribute("aria-current", "step");
+    const github = row(card, "Connect your GitHub account");
+    expect(github).toHaveAccessibleName("Connect your GitHub account");
+    expect(github).toHaveAttribute("aria-current", "step");
 
     for (const title of [
       "Describe your environment",
@@ -165,12 +205,72 @@ describe("GetStartedPage", () => {
     }
   });
 
+  // Review of #131 (2026-12-10): an OpenPrime without a GitHub App (the
+  // self-hosted installs) has nothing to connect; the wizard asks for an SSH
+  // repository instead, so the guide does not stop at step 2.
+  it("does not wait for GitHub on an OpenPrime without a GitHub App", async () => {
+    serve({ credentials: KEY });
+    server.use(
+      http.get("*/github/status", () => HttpResponse.json({ enabled: false })),
+    );
+    render(page());
+
+    const card = await findCard();
+    expect(row(card, "Connect your GitHub account")).toHaveAccessibleName(
+      "Done Connect your GitHub account",
+    );
+    expect(row(card, "Describe your environment")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+  });
+
+  // A GitLab user cannot connect GitHub: step 2 takes their word that the
+  // repository is elsewhere, and the wizard then asks for SSH.
+  it("lets step 2 go on with GitLab or another Git host, and back", async () => {
+    serve({ credentials: KEY });
+    render(page());
+
+    const card = await findCard();
+    const step = row(card, "Connect your GitHub account").closest("li");
+    fireEvent.click(
+      within(step).getByRole("button", {
+        name: "Use GitLab or another Git host",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(row(card, "Connect your GitHub account")).toHaveAccessibleName(
+        "Done Connect your GitHub account",
+      ),
+    );
+    expect(saved.at(-1).onboarding).toMatchObject({ sshRepository: true });
+
+    // Still open where it was clicked.
+    const github = row(card, "Connect your GitHub account");
+    expect(github).toHaveAttribute("aria-expanded", "true");
+    const done = github.closest("li");
+    expect(
+      await within(done).findByText("Using GitLab or another Git host."),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(done).getByRole("button", { name: "Use GitHub instead" }),
+    );
+    await waitFor(() =>
+      expect(row(card, "Connect your GitHub account")).toHaveAttribute(
+        "aria-current",
+        "step",
+      ),
+    );
+    expect(saved.at(-1).onboarding).toMatchObject({ sshRepository: false });
+  });
+
   it("opens the current step on load, with its body", async () => {
     serve({ credentials: KEY });
     render(page());
 
     const card = await findCard();
-    expect(row(card, "Create an empty repository on GitHub")).toHaveAttribute(
+    expect(row(card, "Connect your GitHub account")).toHaveAttribute(
       "aria-expanded",
       "true",
     );
@@ -182,16 +282,12 @@ describe("GetStartedPage", () => {
     ]) {
       expect(row(card, title)).toHaveAttribute("aria-expanded", "false");
     }
-    // Step 2's body: Open GitHub (a new tab), the address form and the note.
+    // Step 2's body: what it is for, and its one button.
+    const step = row(card, "Connect your GitHub account").closest("li");
+    expect(step).toHaveTextContent(/choose which repositories OpenPrime/);
     expect(
-      within(card).getByRole("link", { name: /Open GitHub/ }),
-    ).toHaveAttribute("href", "https://github.com/new");
-    expect(
-      within(card).getByLabelText(
-        /Created it\? Paste the address from your browser/,
-      ),
+      within(step).getByRole("button", { name: "Connect GitHub" }),
     ).toBeInTheDocument();
-    expect(card).toHaveTextContent(/Already have one\? Paste its address/);
     // Closed rows render no body.
     expect(card).not.toHaveTextContent("AWS account connected.");
     expect(card).not.toHaveTextContent(/Pick what you need/);
@@ -210,7 +306,7 @@ describe("GetStartedPage", () => {
     expect(
       within(card).queryByRole("button", { name: "Create environment" }),
     ).not.toBeInTheDocument();
-    expect(row(card, "Create an empty repository on GitHub")).toHaveAttribute(
+    expect(row(card, "Connect your GitHub account")).toHaveAttribute(
       "aria-expanded",
       "true",
     );
@@ -225,13 +321,15 @@ describe("GetStartedPage", () => {
     expect(card).not.toHaveTextContent("AWS account connected.");
   });
 
-  it("still lists every step once the guide is done, all of them done", async () => {
-    serve({ credentials: KEY, onboarding: { deployed: true } });
+  it("still lists every step once the environment is set up, and offers the next one", async () => {
+    serve({ credentials: KEY, github: true, onboarding: { deployed: true } });
     render(page({ environments: [PUSHED] }));
 
     const card = await findCard();
     expect(hero()).toHaveTextContent("5 / 5 steps done");
-    expect(card).toHaveTextContent("100% done");
+    expect(accountCard()).toHaveTextContent("100% done");
+    expect(environmentCard()).toHaveAccessibleName("Your environment");
+    expect(environmentCard()).toHaveTextContent("100% done");
     const rows = within(card)
       .getAllByRole("heading", { level: 3 })
       .map((heading) => within(heading).getByRole("button"));
@@ -244,74 +342,89 @@ describe("GetStartedPage", () => {
 
     fireEvent.click(row(card, "Start the deployment"));
     expect(card).toHaveTextContent("Deployment started.");
+
+    fireEvent.click(
+      within(environmentCard()).getByRole("link", {
+        name: "Create another environment",
+      }),
+    );
+    expect(await screen.findByTestId("location")).toHaveTextContent(
+      "/environments/create",
+    );
   });
 
-  it("opens the next step when the repository address is saved here", async () => {
-    serve({ credentials: KEY });
-    render(page());
+  // The environment steps start again for every environment: a newer one
+  // not pushed yet is what the guide follows, the set-up one stays listed.
+  it("follows the newest environment that is not set up yet", async () => {
+    serve({ credentials: KEY, github: true, onboarding: { deployed: true } });
+    render(
+      page({
+        environments: [
+          { ...PUSHED, name: "prod", created_at: "2026-11-01T10:00:00Z" },
+          {
+            id: "env-2",
+            name: "staging",
+            created_at: "2026-12-01T10:00:00Z",
+            git_repository: { url: REPO },
+            last_push_status: null,
+          },
+        ],
+      }),
+    );
+
     const card = await findCard();
-
-    fireEvent.change(
-      within(card).getByLabelText(
-        /Created it\? Paste the address from your browser/,
-      ),
-      { target: { value: "https://github.com/acme/infra" } },
+    expect(hero()).toHaveTextContent("3 / 5 steps done");
+    expect(row(card, "Send the code to your repository")).toHaveAttribute(
+      "aria-current",
+      "step",
     );
-    fireEvent.click(within(card).getByRole("button", { name: "Continue" }));
-
-    await waitFor(() =>
-      expect(row(card, "Describe your environment")).toHaveAttribute(
-        "aria-current",
-        "step",
-      ),
-    );
-    expect(saved).toEqual([{ onboarding: { repoUrl: REPO } }]);
-    const repo = row(card, "Create an empty repository on GitHub");
-    expect(repo).toHaveAccessibleName(
-      "Done Create an empty repository on GitHub",
-    );
-    // The focus stays on the step's row, not on the form that went away.
-    expect(repo).toHaveFocus();
-    expect(row(card, "Describe your environment")).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
+    const picker = within(environmentCard()).getByRole("combobox", {
+      name: "Environment",
+    });
+    expect(picker).toHaveDisplayValue("staging");
     expect(
-      within(card).getByRole("button", { name: "Create environment" }),
+      within(picker)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["staging", "prod (set up)"]);
+
+    // The set-up one can be looked at again: all its steps done.
+    fireEvent.change(picker, { target: { value: "env-1" } });
+    expect(hero()).toHaveTextContent("5 / 5 steps done");
+    expect(
+      within(environmentCard()).getByRole("link", {
+        name: "Create another environment",
+      }),
     ).toBeInTheDocument();
   });
 
-  // The sidebar card's row for step 2 leads here and rings the page's
-  // address field, the only one on screen (the highlight finds it by its
-  // data-guide); its label and error stay its own.
-  it("keeps one address field, the one the sidebar card's row highlights", async () => {
-    serve({ credentials: KEY });
-    render(page({ sidebarCard: true }));
+  // Deployed is remembered per environment, not once for the account.
+  it("marks the deployment done for the environment followed only", async () => {
+    serve({ credentials: KEY, github: true });
+    render(page({ environments: [PUSHED] }));
     const card = await findCard();
-    const sidebar = await screen.findByRole("region", { name: "Get started" });
+
+    fireEvent.click(within(card).getByRole("button", { name: "Mark as done" }));
+
+    await waitFor(() =>
+      expect(saved).toEqual([
+        { onboarding: { deployedEnvironments: ["env-1"] } },
+      ]),
+    );
+    expect(hero()).toHaveTextContent("5 / 5 steps done");
+  });
+
+  it("leads Connect GitHub to GitHub, and back to this page", async () => {
+    serve({ credentials: KEY });
+    vi.mocked(startConnect).mockClear();
+    render(page());
+    const card = await findCard();
 
     fireEvent.click(
-      within(sidebar).getByRole("button", {
-        name: /Create an empty repository on GitHub/,
-      }),
-    );
-    const label = /Created it\? Paste the address from your browser/;
-    expect(screen.getAllByLabelText(label)).toHaveLength(1);
-    const field = within(card).getByLabelText(label);
-    const targets = document.querySelectorAll('[data-guide="repo-address"]');
-    expect(targets).toHaveLength(1);
-    expect(targets[0]).toBe(field);
-    expect(row(card, "Create an empty repository on GitHub")).toHaveAttribute(
-      "aria-expanded",
-      "true",
+      within(card).getByRole("button", { name: "Connect GitHub" }),
     );
 
-    fireEvent.change(field, { target: { value: "infra" } });
-    fireEvent.click(within(card).getByRole("button", { name: "Continue" }));
-    expect(field).toHaveAttribute("aria-invalid", "true");
-    expect(field).toHaveAccessibleDescription(
-      /That is not a repository address/,
-    );
+    expect(startConnect).toHaveBeenCalledWith("/get-started");
   });
 
   it("opens the step another page sent the user to, next to the current one", async () => {
@@ -326,7 +439,7 @@ describe("GetStartedPage", () => {
       "true",
     );
     expect(card).toHaveTextContent("AWS account connected.");
-    expect(row(card, "Create an empty repository on GitHub")).toHaveAttribute(
+    expect(row(card, "Connect your GitHub account")).toHaveAttribute(
       "aria-expanded",
       "true",
     );
@@ -413,7 +526,7 @@ describe("GetStartedPage", () => {
     const step = environment.closest("li");
     const callout = step.querySelector('[data-slot="callout"]');
     expect(callout).toHaveTextContent(
-      "Do step 2 first: Create an empty repository on GitHub.",
+      "Do step 2 first: Connect your GitHub account.",
     );
     expect(callout).toHaveAttribute("data-variant", "neutral");
     // The row's only action besides its own trigger.
@@ -423,15 +536,10 @@ describe("GetStartedPage", () => {
         .map((button) => button.textContent.trim()),
     ).toEqual(["Describe your environment", "Go to step 2"]);
 
+    vi.mocked(startConnect).mockClear();
     fireEvent.click(within(step).getByRole("button", { name: "Go to step 2" }));
-    // Step 2's click: its tour on this page, from Open GitHub.
-    expect(
-      await screen.findByRole(
-        "dialog",
-        { name: "Create the repository on GitHub" },
-        { timeout: 3000 },
-      ),
-    ).toBeInTheDocument();
+    // Step 2's click: off to GitHub.
+    expect(startConnect).toHaveBeenCalledWith("/get-started");
   });
 
   it("leads a locked step to step 1 on Settings while AWS is not connected", async () => {
@@ -456,41 +564,25 @@ describe("GetStartedPage", () => {
       ...step.querySelectorAll('[data-slot="button"][data-variant="default"]'),
     ].map((button) => button.textContent.trim());
 
-  it("gives the current step one primary, and step 2's shows how on this page", async () => {
+  it("gives the current step one primary, and says where it is done", async () => {
     serve({ credentials: KEY });
     render(page());
     const card = await findCard();
-    const step = row(card, "Create an empty repository on GitHub").closest(
-      "li",
-    );
+    const step = row(card, "Connect your GitHub account").closest("li");
 
-    expect(primaries(step)).toEqual(["Show me how"]);
-    // Open GitHub and Continue stay, both secondary.
-    expect(
-      within(step).getByRole("link", { name: /Open GitHub/ }),
-    ).toHaveAttribute("data-variant", "secondary");
-    expect(
-      within(step).getByRole("button", { name: "Continue" }),
-    ).toHaveAttribute("data-variant", "secondary");
-    expect(step).toHaveTextContent("On GitHub, then here");
-
-    fireEvent.click(within(step).getByRole("button", { name: "Show me how" }));
-    const highlight = await screen.findByRole(
-      "dialog",
-      { name: "Create the repository on GitHub" },
-      { timeout: 3000 },
-    );
-    expect(highlight).toHaveTextContent("1 of 3");
-    // Escape gives the focus back to the step's row.
-    fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() =>
-      expect(row(card, "Create an empty repository on GitHub")).toHaveFocus(),
-    );
+    expect(primaries(step)).toEqual(["Connect GitHub"]);
+    expect(step).toHaveTextContent("On GitHub, then back here");
   });
 
   it("names each current step's primary after its action", async () => {
     const cases = [
       [{}, [], "Connect your AWS account", "Connect AWS"],
+      [
+        { credentials: KEY },
+        [],
+        "Connect your GitHub account",
+        "Connect GitHub",
+      ],
       [
         { credentials: KEY, onboarding: { repoUrl: REPO } },
         [],
@@ -498,7 +590,7 @@ describe("GetStartedPage", () => {
         "Create environment",
       ],
       [
-        { credentials: KEY },
+        { credentials: KEY, github: true },
         [
           {
             id: "env-1",
@@ -510,7 +602,7 @@ describe("GetStartedPage", () => {
         "Show me Push to git",
       ],
       [
-        { credentials: KEY },
+        { credentials: KEY, github: true },
         [PUSHED],
         "Start the deployment",
         "Open the deployment guide",
@@ -526,7 +618,7 @@ describe("GetStartedPage", () => {
   });
 
   it("shows the push on the environment's page and the deployment in its dialog", async () => {
-    serve({ credentials: KEY });
+    serve({ credentials: KEY, github: true });
     const { unmount } = render(
       page({
         environments: [
@@ -547,7 +639,7 @@ describe("GetStartedPage", () => {
     );
     unmount();
 
-    serve({ credentials: KEY });
+    serve({ credentials: KEY, github: true });
     render(page({ environments: [PUSHED] }));
     card = await findCard();
     fireEvent.click(
@@ -574,14 +666,17 @@ describe("GetStartedPage", () => {
         name: "You find it in Settings, Cloud credentials.",
       }),
     ).toHaveAttribute("href", "/settings/cloud-credentials");
-    fireEvent.click(row(card, "Create an empty repository on GitHub"));
+    fireEvent.click(row(card, "Connect your GitHub account"));
     expect(
-      row(card, "Create an empty repository on GitHub").closest("li"),
-    ).toHaveTextContent(`Saved address: ${REPO}`);
+      row(card, "Connect your GitHub account").closest("li"),
+    ).toHaveTextContent(
+      "Each environment's form picks or creates its repository.",
+    );
+    // The environment steps link the environment they follow.
     fireEvent.click(row(card, "Describe your environment"));
     expect(
       within(card).getByRole("link", { name: "You find it in Environments." }),
-    ).toHaveAttribute("href", "/environments");
+    ).toHaveAttribute("href", "/environments/env-1");
     fireEvent.click(row(card, "Send the code to your repository"));
     expect(
       within(card).getByRole("link", {
@@ -640,10 +735,10 @@ describe("GetStartedPage", () => {
     const environment = row(card, "Describe your environment");
     expect(environment).toHaveAccessibleName("Describe your environment");
     expect(environment).toHaveAccessibleDescription(
-      "Do step 2 first: Create an empty repository on GitHub.",
+      "Do step 2 first: Connect your GitHub account.",
     );
     expect(
-      row(card, "Create an empty repository on GitHub"),
+      row(card, "Connect your GitHub account"),
     ).not.toHaveAccessibleDescription(/first:/);
     expect(
       row(card, "Connect your AWS account"),
@@ -683,13 +778,12 @@ describe("GetStartedPage", () => {
         [
           "Name it",
           "Create the state storage",
-          "Copy the key",
-          "Add it on GitHub",
+          "Add a repository",
           "Click Create environment",
         ],
       ],
       [
-        { credentials: KEY },
+        { credentials: KEY, github: true },
         [
           {
             id: "env-1",
@@ -701,7 +795,7 @@ describe("GetStartedPage", () => {
         ["Click Push to git"],
       ],
       [
-        { credentials: KEY },
+        { credentials: KEY, github: true },
         [PUSHED],
         "Start the deployment",
         [
@@ -723,27 +817,17 @@ describe("GetStartedPage", () => {
       unmount();
     }
 
-    // Step 2's form is the row itself.
+    // Step 2 happens on GitHub's own pages: nothing to list.
     serve({ credentials: KEY });
     render(page());
     const card = await findCard();
     expect(
       within(
-        row(card, "Create an empty repository on GitHub").closest("li"),
-      ).queryByRole("list", { name: "What you will do" }),
+        row(card, "Connect your GitHub account").closest("li"),
+      ).queryByRole("list", {
+        name: "What you will do",
+      }),
     ).toBeNull();
-  });
-
-  // On a phone the saved address moves to its own line instead of breaking
-  // inside "infra.git".
-  it("wraps the saved address as a whole where it can", async () => {
-    serve({ credentials: KEY, onboarding: { repoUrl: REPO } });
-    render(page());
-    const card = await findCard();
-    fireEvent.click(row(card, "Create an empty repository on GitHub"));
-    const address = within(card).getByText(REPO);
-    expect(address).toHaveClass("wrap-anywhere");
-    expect(address).not.toHaveClass("break-all");
   });
 
   it("says why when the environment list failed to load", async () => {
