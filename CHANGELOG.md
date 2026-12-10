@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.2](https://github.com/devopsgroupeu/openprime-app/compare/v2.0.1...v2.0.2) (2026-12-10)
+
+### 🏗️ Build System
+
+* **deps:** bump node ([#132](https://github.com/devopsgroupeu/openprime-app/issues/132)) ([3ef42d3](https://github.com/devopsgroupeu/openprime-app/commit/3ef42d37f1e75c23fd99500aa450a0301d618199))
+
 ## [2.0.1](https://github.com/devopsgroupeu/openprime-app/compare/v2.0.0...v2.0.1) (2026-12-10)
 
 ### 🐛 Bug Fixes
