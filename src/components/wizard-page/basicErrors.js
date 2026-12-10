@@ -33,6 +33,6 @@ export const deliveryGaps = (env) =>
     env.gitRepository?.enabled &&
       !env.gitRepository.url?.trim() && {
         field: "gitUrl",
-        message: "Pick a repository or switch this off.",
+        message: "Add a repository or switch this off.",
       },
   ].filter(Boolean);

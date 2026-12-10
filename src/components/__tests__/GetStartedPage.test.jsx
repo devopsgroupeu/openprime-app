@@ -205,6 +205,26 @@ describe("GetStartedPage", () => {
     }
   });
 
+  // Review of #131 (2026-12-10): an OpenPrime without a GitHub App (the
+  // self-hosted installs) has nothing to connect; the wizard asks for an SSH
+  // repository instead, so the guide does not stop at step 2.
+  it("does not wait for GitHub on an OpenPrime without a GitHub App", async () => {
+    serve({ credentials: KEY });
+    server.use(
+      http.get("*/github/status", () => HttpResponse.json({ enabled: false })),
+    );
+    render(page());
+
+    const card = await findCard();
+    expect(row(card, "Connect your GitHub account")).toHaveAccessibleName(
+      "Done Connect your GitHub account",
+    );
+    expect(row(card, "Describe your environment")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+  });
+
   it("opens the current step on load, with its body", async () => {
     serve({ credentials: KEY });
     render(page());
@@ -718,7 +738,7 @@ describe("GetStartedPage", () => {
         [
           "Name it",
           "Create the state storage",
-          "Pick a repository",
+          "Add a repository",
           "Click Create environment",
         ],
       ],

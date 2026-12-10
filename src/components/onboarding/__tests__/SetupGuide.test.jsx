@@ -510,7 +510,7 @@ describe("Setup guide", () => {
     // The card keeps the current point in view.
     const card = await findCard();
     await waitFor(() =>
-      expect(currentRow(card)).toHaveTextContent("Pick a repository"),
+      expect(currentRow(card)).toHaveTextContent("Add a repository"),
     );
     // Its explanation says where in the form the user is.
     fireEvent.pointerOver(currentRow(card));
@@ -909,7 +909,7 @@ describe("Setup guide: hover explains, click shows the way", () => {
 
     const walk = [
       ["Create the state storage", "wizard-create-backend"],
-      ["Pick a repository", "wizard-repo"],
+      ["Add a repository", "wizard-repo"],
     ];
     for (const [label, target] of walk) {
       fireEvent.click(next);

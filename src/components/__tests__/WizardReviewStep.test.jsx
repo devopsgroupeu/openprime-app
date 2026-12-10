@@ -119,7 +119,7 @@ describe("WizardReviewStep readiness gates", () => {
     expect(
       screen.getByText("Delivery is incomplete.").parentElement,
     ).toHaveTextContent(
-      "Push to git and Helm charts stay unavailable until you pick a repository.",
+      "Push to git and Helm charts stay unavailable until you add a repository.",
     );
     expect(screen.queryByText("Basics needs attention.")).toBeNull();
     expect(document.querySelectorAll('[data-slot="callout"]')).toHaveLength(1);

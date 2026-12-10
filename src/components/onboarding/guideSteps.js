@@ -199,10 +199,10 @@ export const wizardPoints = (wizard) => {
     // Connect GitHub (when not connected yet) and the picker are one field:
     // the wizard rings whichever of the two is there.
     {
-      label: "Pick a repository",
+      label: "Add a repository",
       part: 1,
       target: "wizard-repo",
-      text: "Click Connect GitHub if it asks, then pick your repository or create a new one. OpenPrime pushes to it and sets up its pipeline.",
+      text: "Click Connect GitHub if it asks, then pick your repository or create a new one. OpenPrime pushes to it and sets up its pipeline. With an SSH deploy key, enter the repository's SSH address and add the key.",
       done: Boolean(wizard.repoUrl?.trim()),
     },
     {

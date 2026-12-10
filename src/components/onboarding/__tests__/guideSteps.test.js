@@ -51,7 +51,7 @@ describe("wizardPoints", () => {
     expect(after({})).toBe("Name it");
     expect(after({ name: "prod" })).toBe("Create the state storage");
     expect(after({ name: "prod", backendReady: true })).toBe(
-      "Pick a repository",
+      "Add a repository",
     );
     expect(
       after({
@@ -241,7 +241,7 @@ describe("stepPreview", () => {
     expect(stepPreview("environment")).toEqual([
       "Name it",
       "Create the state storage",
-      "Pick a repository",
+      "Add a repository",
       "Click Create environment",
     ]);
     expect(

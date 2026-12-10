@@ -20,6 +20,7 @@ const WizardStepContent = ({
   focusHeading,
   isEditMode,
   onDefaultCredential,
+  sshKeys,
 }) => {
   switch (currentId) {
     case "basic":
@@ -30,6 +31,7 @@ const WizardStepContent = ({
           isEditMode={isEditMode}
           onDefaultCredential={onDefaultCredential}
           validationErrors={showErrors ? [...basicErrors, ...gaps] : []}
+          sshKeys={sshKeys}
         />
       );
     case "services":

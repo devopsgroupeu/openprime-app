@@ -148,7 +148,9 @@ describe("WizardPage in the setup guide", () => {
     expect(
       screen.queryByPlaceholderText("git@github.com:org/repo.git"),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText(/deploy key/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/OpenPrime pushes with this SSH key/),
+    ).not.toBeInTheDocument();
     // The pipeline needs remote state: the section is on, one click away.
     expect(
       screen.getByRole("button", { name: /Create backend/ }),
@@ -224,7 +226,7 @@ describe("WizardPage in the setup guide", () => {
 
     const card = await findCard();
     await waitFor(() =>
-      expect(currentPoint(card)).toHaveTextContent("Pick a repository"),
+      expect(currentPoint(card)).toHaveTextContent("Add a repository"),
     );
 
     await pickRepository("openprime/demo-infra");

@@ -55,6 +55,7 @@ import {
 } from "../utils/wizardDraft";
 import { useCatalog } from "../contexts/CatalogContext";
 import { useOnboarding } from "../contexts/OnboardingContext";
+import { useSshKeyGeneration } from "./wizard-page/useSshKeyGeneration.js";
 
 // The Aura column (2xl and up) remembers whether it was closed.
 const AURA_PANEL_KEY = "op-wizard-aura-open";
@@ -307,6 +308,13 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
   }));
   const totalSteps = steps.length;
   const currentId = activeIds[currentStep - 1] || "basic";
+  // The deploy key of an SSH repository (no GitHub App, or another Git host).
+  const sshKeys = useSshKeyGeneration({
+    newEnv,
+    setNewEnv,
+    active: currentId === "basic",
+    identity: `${userId || "anonymous"}:${id || "create"}:${resetCount}`,
+  });
 
   // Setup guide (OP-283). Opened while the guide is at "Describe your
   // environment", the wizard fills in what a new user cannot be expected to
@@ -350,6 +358,19 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
     }
     // Once per wizard visit and again after Start over (the ref).
   }, [guided, newEnv]);
+  // Editing an environment that has a deploy key: open the key on "Generate
+  // in browser", which says a key is configured and offers a replacement.
+  // "Paste existing key" would show an empty field, which reads as if the key
+  // were gone.
+  const keyTabChosen = useRef(false);
+  useEffect(() => {
+    if (!isEditMode || !newEnv || keyTabChosen.current) return;
+    keyTabChosen.current = true;
+    if (newEnv.gitRepository?.sshKeyConfigured) sshKeys.setMode("automatic");
+    // Once, when the environment has loaded (the ref); sshKeys is a new object
+    // every render, so it is deliberately not a dependency.
+  }, [isEditMode, newEnv]);
+
   const activeTitle = steps[currentStep - 1]?.title;
   const repoUrl = newEnv?.gitRepository?.enabled
     ? newEnv.gitRepository.url || ""
@@ -511,9 +532,14 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
       guardedNavigate(() => navigate(leaveTo));
       return;
     }
-    // A draft exists once a change was saved, or when one was restored.
+    // A draft exists once a change was saved, or when one was restored. It
+    // never stores an SSH deploy key.
     if (savedAt || draftRestored)
-      info("Draft saved. Resume it from New environment.");
+      info(
+        newEnv.gitRepository?.sshKey?.trim()
+          ? "Draft saved without the deploy key."
+          : "Draft saved. Resume it from New environment.",
+      );
     navigate(leaveTo);
   };
 
@@ -680,6 +706,7 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
                     showFieldErrors();
                 }}
                 focusHeading={() => focusStep()}
+                sshKeys={sshKeys}
               />
             </PageShell>
           </div>

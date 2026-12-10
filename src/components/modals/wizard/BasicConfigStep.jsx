@@ -78,6 +78,7 @@ export const GLOBAL_PREFIX_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*-$/;
 const BasicConfigStep = ({
   newEnv,
   setNewEnv,
+  sshKeys,
   validationErrors = [],
   isEditMode = false,
   onDefaultCredential,
@@ -603,6 +604,7 @@ const BasicConfigStep = ({
       <GitRepositorySection
         newEnv={newEnv}
         setNewEnv={setNewEnv}
+        sshKeys={sshKeys}
         urlError={errorFor("gitUrl")}
         isEditMode={isEditMode}
       />

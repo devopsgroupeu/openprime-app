@@ -317,7 +317,7 @@ describe("WizardPage", () => {
     await stepHeading("Review");
     const warning = screen.getByText("Delivery is incomplete.").parentElement;
     expect(warning).toHaveTextContent(
-      "Push to git stays unavailable until you pick a repository.",
+      "Push to git stays unavailable until you add a repository.",
     );
     expect(screen.queryByText("Basics needs attention.")).toBeNull();
 
@@ -332,7 +332,7 @@ describe("WizardPage", () => {
     });
     expect(picker).toHaveAttribute("aria-invalid", "true");
     expect(picker).toHaveAccessibleDescription(
-      "Pick a repository or switch this off.",
+      "Add a repository or switch this off.",
     );
     await waitFor(() => expect(picker).toHaveFocus());
 
@@ -1190,7 +1190,7 @@ describe("WizardPage", () => {
     await stepHeading("Review");
     expect(
       screen.getByText("Delivery is incomplete.").parentElement,
-    ).toHaveTextContent("until you pick a repository.");
+    ).toHaveTextContent("until you add a repository.");
 
     fireEvent.click(screen.getByRole("button", { name: /Save changes/i }));
 

@@ -100,13 +100,16 @@ export function OnboardingProvider({
     [],
   );
 
-  // Not available on this OpenPrime (no App configured) counts as not
-  // connected: the wizard cannot push without it either.
+  // Without a GitHub App on this OpenPrime (self-hosted installs) there is
+  // nothing to connect: the step counts as done, and the wizard asks for the
+  // repository's SSH address and a deploy key instead.
   const loadGithub = useCallback(
     () =>
       githubStatus()
-        .then((enabled) => (enabled ? listInstallations() : []))
-        .then((list) => setGithubConnected(list.length > 0))
+        .then((enabled) =>
+          enabled ? listInstallations().then((list) => list.length > 0) : true,
+        )
+        .then(setGithubConnected)
         .catch(() => setGithubConnected((known) => known ?? false)),
     [],
   );
