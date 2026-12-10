@@ -120,4 +120,23 @@ describe("streamChat", () => {
     ).resolves.toBe("done");
     expect(events).toEqual([{ chunk: answer }, { done: true }]);
   });
+
+  // The model can spend its whole budget on reasoning and answer with nothing.
+  it("fails an answer that is done without any text", async () => {
+    reply = () => stream([{ done: true }], { close: true });
+    const events = [];
+
+    await expect(
+      streamChat({}, (data) => events.push(data)).finished,
+    ).rejects.toThrow("without text");
+    expect(events).toEqual([]);
+  });
+
+  it("fails a stream that closes without any text", async () => {
+    reply = () => stream([], { close: true });
+
+    await expect(streamChat({}, () => {}).finished).rejects.toThrow(
+      "without text",
+    );
+  });
 });
