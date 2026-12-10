@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.1](https://github.com/devopsgroupeu/openprime-app/compare/v2.0.0...v2.0.1) (2026-12-10)
+
+### 🐛 Bug Fixes
+
+* **ui:** show an error when aura answers with no text ([#130](https://github.com/devopsgroupeu/openprime-app/issues/130)) ([69741f3](https://github.com/devopsgroupeu/openprime-app/commit/69741f3c26531502fc7f33f8cc3f3d1941f9ec1b))
+
 ## [2.0.0](https://github.com/devopsgroupeu/openprime-app/compare/v1.27.5...v2.0.0) (2026-12-08)
 
 ### ⚠ BREAKING CHANGES
