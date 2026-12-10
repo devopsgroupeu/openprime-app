@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { gitHost, gitLogo, gitProviderOf } from "../../../../config/logos";
 import { githubStatus } from "../../../../services/githubService";
+import { useOnboarding } from "../../../../contexts/OnboardingContext";
 import { LogoTile } from "@/components/shared/logo-tile";
 import {
   SettingsRow,
@@ -155,10 +156,13 @@ const GitRepositorySection = ({
   const sshRepository =
     Boolean(git?.url?.trim()) && git?.provider !== "github-app";
   const [chosen, setChosen] = useState(null);
+  // Chosen in the setup guide's step 2 for GitLab or another Git host.
+  const preferSsh = Boolean(useOnboarding()?.sshRepository);
   // An SSH repository shows at once; otherwise wait to know about the App.
   let mode = null;
-  if (appEnabled) mode = chosen || (sshRepository ? "ssh" : "app");
-  else if (appEnabled === false || sshRepository) mode = "ssh";
+  if (appEnabled) {
+    mode = chosen || (sshRepository || preferSsh ? "ssh" : "app");
+  } else if (appEnabled === false || sshRepository) mode = "ssh";
 
   const choose = (next) => {
     if (next === mode) return;

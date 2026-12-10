@@ -61,6 +61,9 @@ const PlaceLine = ({ text, to, children }) => (
  * The deploy dialog and the spotlight are mounted once in the shell
  * (GuideHost) and opened through the onboarding context.
  */
+const SSH_FOUND =
+  "Each environment's form takes the repository's SSH address and a deploy key.";
+
 export default function GuideStepBody({ step, onAction }) {
   const guide = useOnboarding();
   const tour = useGuideTour();
@@ -82,14 +85,37 @@ export default function GuideStepBody({ step, onAction }) {
       ["environment", "push"].includes(step) && guide.focus
         ? `/environments/${guide.focus.id}`
         : null;
+    // Step 2 done without GitHub: repositories over SSH with a deploy key.
+    const ssh = step === "github" && guide.sshRepository;
+    let doneText = STEPS[step].doneText;
+    if (ssh) {
+      doneText = guide.githubApp
+        ? "Using GitLab or another Git host."
+        : "Nothing to connect: this OpenPrime uses SSH deploy keys.";
+    }
     return (
       <div className="flex flex-col gap-2.5 text-sm">
         <p className="text-muted-foreground">{STEPS[step].description}</p>
         <p className="flex items-center gap-1.5 font-medium">
           <CircleCheck className="size-4 shrink-0 text-primary" aria-hidden />
-          {STEPS[step].doneText}
+          {doneText}
         </p>
-        <PlaceLine text={found.text} to={envPage ?? found.to} />
+        <PlaceLine
+          text={ssh ? SSH_FOUND : found.text}
+          to={envPage ?? found.to}
+        />
+        {ssh && guide.githubApp && (
+          <div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => guide.chooseSshRepository(false)}
+            >
+              Use GitHub instead
+            </Button>
+          </div>
+        )}
       </div>
     );
   }
@@ -129,7 +155,21 @@ export default function GuideStepBody({ step, onAction }) {
   );
   const actions = {
     aws: !guide.awsProgress && primary,
-    github: primary,
+    github: (
+      <>
+        {primary}
+        {/* GitLab and other hosts have no App: SSH with a deploy key. */}
+        {guide.githubApp && (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => guide.chooseSshRepository(true)}
+          >
+            Use GitLab or another Git host
+          </Button>
+        )}
+      </>
+    ),
     environment: !onWizard && primary,
     push: !detailEnv && guide.pushTarget && primary,
     deploy: (

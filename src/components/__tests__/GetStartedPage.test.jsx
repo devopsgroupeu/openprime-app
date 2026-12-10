@@ -225,6 +225,46 @@ describe("GetStartedPage", () => {
     );
   });
 
+  // A GitLab user cannot connect GitHub: step 2 takes their word that the
+  // repository is elsewhere, and the wizard then asks for SSH.
+  it("lets step 2 go on with GitLab or another Git host, and back", async () => {
+    serve({ credentials: KEY });
+    render(page());
+
+    const card = await findCard();
+    const step = row(card, "Connect your GitHub account").closest("li");
+    fireEvent.click(
+      within(step).getByRole("button", {
+        name: "Use GitLab or another Git host",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(row(card, "Connect your GitHub account")).toHaveAccessibleName(
+        "Done Connect your GitHub account",
+      ),
+    );
+    expect(saved.at(-1).onboarding).toMatchObject({ sshRepository: true });
+
+    // Still open where it was clicked.
+    const github = row(card, "Connect your GitHub account");
+    expect(github).toHaveAttribute("aria-expanded", "true");
+    const done = github.closest("li");
+    expect(
+      await within(done).findByText("Using GitLab or another Git host."),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(done).getByRole("button", { name: "Use GitHub instead" }),
+    );
+    await waitFor(() =>
+      expect(row(card, "Connect your GitHub account")).toHaveAttribute(
+        "aria-current",
+        "step",
+      ),
+    );
+    expect(saved.at(-1).onboarding).toMatchObject({ sshRepository: false });
+  });
+
   it("opens the current step on load, with its body", async () => {
     serve({ credentials: KEY });
     render(page());

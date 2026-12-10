@@ -201,10 +201,78 @@ describe("DeployGuideDialog", () => {
     );
   });
 
-  it("has no links for a repository outside github.com", () => {
-    renderDialog({ repoUrl: "git@gitlab.com:acme/infra.git" });
+  // GitLab's pipeline (templates/.gitlab-ci.yml) reads CI/CD variables,
+  // pushes back with the job token and stops at three manual jobs.
+  describe("on GitLab", () => {
+    const GITLAB = "git@gitlab.com:acme/platform/infra.git";
+    const base = "https://gitlab.com/acme/platform/infra";
 
-    expect(screen.getByText(/not on github.com/)).toBeInTheDocument();
+    it("links GitLab's pages and walks the manual jobs", () => {
+      renderDialog({ repoUrl: GITLAB, host: "gitlab" });
+
+      expect(
+        screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent),
+      ).toEqual([
+        "1. Let Argo CD read your repository",
+        "2. Give the pipeline its three variables",
+        "3. Start the pipeline",
+        "4. Run the three manual jobs",
+      ]);
+      expect(link(/Open CI\/CD variables/)).toHaveAttribute(
+        "href",
+        `${base}/-/settings/ci_cd#js-cicd-variables-settings`,
+      );
+      expect(link(/Open job token permissions/)).toHaveAttribute(
+        "href",
+        `${base}/-/settings/ci_cd#js-token-access`,
+      );
+      expect(link(/Open pipelines/)).toHaveAttribute(
+        "href",
+        `${base}/-/pipelines`,
+      );
+      expect(screen.getByText(/protected by default/)).toBeInTheDocument();
+      for (const job of ["apply:aws", "plan:k8s", "apply:k8s"]) {
+        expect(screen.getByText(job)).toBeInTheDocument();
+      }
+      expect(screen.queryByRole("link", { name: /Open issues/ })).toBeNull();
+      expect(
+        screen.getByRole("button", { name: "All three run, done" }),
+      ).toBeInTheDocument();
+    });
+
+    it("names the Argo CD variable in the case Terraform reads", () => {
+      renderDialog({ repoUrl: GITLAB, host: "gitlab" });
+
+      expect(screen.getByText("TF_VAR_git_repo_ssh_key")).toBeInTheDocument();
+      expect(screen.queryByText("TF_VAR_GIT_REPO_SSH_KEY")).toBeNull();
+    });
+
+    it("leads the Argo CD key to GitLab's deploy keys, read only", async () => {
+      generateSshKeyPair.mockResolvedValue({
+        publicKey: "ssh-ed25519 AAAA argocd",
+        privateKey: "argocd-private-key",
+      });
+      renderDialog({ repoUrl: GITLAB, host: "gitlab" });
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Create the Argo CD key" }),
+      );
+      expect(
+        await screen.findByRole("link", { name: /Open deploy keys/ }),
+      ).toHaveAttribute(
+        "href",
+        `${base}/-/settings/repository#js-deploy-keys-settings`,
+      );
+      expect(
+        screen.getByText(/Leave Grant write permissions to this key unticked/),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("has no links for a repository on another Git host", () => {
+    renderDialog({ repoUrl: "git@git.acme.io:acme/infra.git" });
+
+    expect(screen.getByText(/not on GitHub or GitLab/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Open New secret/ })).toBeNull();
   });
 

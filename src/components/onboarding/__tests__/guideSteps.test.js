@@ -265,6 +265,15 @@ describe("stepPreview", () => {
     expect(stepPreview("deploy", { pushTarget: ssh })).toBe(
       MANUAL_DEPLOY_PARTS,
     );
+    const gitlab = {
+      git_repository: { url: "git@gitlab.acme.io:ops/infra.git" },
+    };
+    expect(stepPreview("deploy", { pushTarget: gitlab })).toEqual([
+      "Let Argo CD read your repository",
+      "Give the pipeline its three variables",
+      "Start the pipeline",
+      "Run the three manual jobs",
+    ]);
   });
 
   it("has nothing for step 2, which happens on GitHub", () => {

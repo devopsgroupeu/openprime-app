@@ -57,6 +57,8 @@ export function OnboardingProvider({
   const [awsProgress, setAwsProgress] = useState(null);
   // GitHub connected (an installation of the App): null until known.
   const [githubConnected, setGithubConnected] = useState(null);
+  // Whether this OpenPrime has a GitHub App at all: null until known.
+  const [githubApp, setGithubApp] = useState(null);
   // The environment the environment steps follow, picked on the Get started
   // page; null follows the newest one not through yet.
   const [focusId, setFocusId] = useState(null);
@@ -100,15 +102,15 @@ export function OnboardingProvider({
     [],
   );
 
-  // Without a GitHub App on this OpenPrime (self-hosted installs) there is
-  // nothing to connect: the step counts as done, and the wizard asks for the
-  // repository's SSH address and a deploy key instead.
   const loadGithub = useCallback(
     () =>
       githubStatus()
-        .then((enabled) =>
-          enabled ? listInstallations().then((list) => list.length > 0) : true,
-        )
+        .then((enabled) => {
+          setGithubApp(enabled);
+          return enabled
+            ? listInstallations().then((list) => list.length > 0)
+            : false;
+        })
         .then(setGithubConnected)
         .catch(() => setGithubConnected((known) => known ?? false)),
     [],
@@ -197,15 +199,21 @@ export function OnboardingProvider({
     ordered[0] ||
     null;
 
+  // Repositories over SSH with a deploy key instead of the GitHub App: on an
+  // OpenPrime without an App (self-hosted installs), or chosen in step 2 for
+  // GitLab or another Git host. Then there is nothing to connect, and the
+  // wizard asks for the repository's SSH address and a deploy key.
+  const sshRepository = githubApp === false || Boolean(prefs?.sshRepository);
+
   const steps = useMemo(
     () => [
       { id: "aws", done: Boolean(hasCredentials) },
-      { id: "github", done: Boolean(githubConnected) },
+      { id: "github", done: Boolean(githubConnected) || sshRepository },
       { id: "environment", done: Boolean(focus) },
       { id: "push", done: pushedOk(focus) },
       { id: "deploy", done: deployedOk(focus) },
     ],
-    [hasCredentials, githubConnected, focus, deployedOk],
+    [hasCredentials, githubConnected, sshRepository, focus, deployedOk],
   );
 
   const ready =
@@ -256,6 +264,9 @@ export function OnboardingProvider({
       pushTarget,
       collapsed: Boolean(prefs?.collapsed),
       setCollapsed: (collapsed) => savePrefs({ collapsed }),
+      githubApp,
+      sshRepository,
+      chooseSshRepository: (on) => savePrefs({ sshRepository: on }),
       focus,
       // `ordered` newest first, with `through` (pushed and deployed) for the
       // Get started page's picker.
@@ -322,6 +333,8 @@ export function OnboardingProvider({
       through,
       prefs,
       savePrefs,
+      githubApp,
+      sshRepository,
       awsProgress,
       wizard,
       showing,

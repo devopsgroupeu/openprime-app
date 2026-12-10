@@ -8,6 +8,7 @@ import GuideSpotlight, { guideControl } from "./GuideSpotlight";
 import {
   STEPS,
   STEP_ORDER,
+  deployHostOf,
   managedRepoOf,
   repoUrlOf,
   whereHint,
@@ -192,6 +193,7 @@ const GuideHost = () => {
         isOpen={guide.deployGuideOpen && current === "deploy"}
         repoUrl={repoUrlOf(guide.pushTarget)}
         managed={managedRepoOf(guide.pushTarget)}
+        host={deployHostOf(guide.pushTarget)}
         rememberedAwsKey={guide.connectedAwsKey}
         onClose={guide.closeDeployGuide}
         onCloseAutoFocus={guide.returnDialogFocus}

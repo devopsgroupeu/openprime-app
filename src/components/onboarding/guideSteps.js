@@ -1,3 +1,4 @@
+import { gitProviderOf } from "../../config/logos";
 // What the setup guide says (OP-283). Written for someone without a technical
 // background: one sentence per step and one button. Steps that happen inside
 // OpenPrime are split into "points": one thing to do, the element it is done on
@@ -128,11 +129,19 @@ export const addCredentialsPoint = {
 // the GitHub App, OpenPrime set the Argo CD key and the pipeline's secrets
 // when it pushed: only starting and approving are left.
 export const DEPLOY_PARTS = ["Start the pipeline", "Approve it, twice"];
-// An older environment on an SSH repository sets them by hand first.
+// An environment on an SSH repository sets them by hand first.
 export const MANUAL_DEPLOY_PARTS = [
   "Let Argo CD read your repository",
   "Give the pipeline its three secrets",
   ...DEPLOY_PARTS,
+];
+// The same on GitLab, whose pipeline (templates/.gitlab-ci.yml) reads CI/CD
+// variables and stops at three manual jobs instead of two approval issues.
+export const GITLAB_DEPLOY_PARTS = [
+  "Let Argo CD read your repository",
+  "Give the pipeline its three variables",
+  "Start the pipeline",
+  "Run the three manual jobs",
 ];
 
 export const repoUrlOf = (env) =>
@@ -142,8 +151,19 @@ export const repoUrlOf = (env) =>
 export const managedRepoOf = (env) =>
   (env?.git_repository || env?.gitRepository)?.provider === "github-app";
 
+// "github-app", "gitlab" or "github" (any other SSH host follows GitHub's
+// steps without links).
+export const deployHostOf = (env) => {
+  if (!env || managedRepoOf(env)) return "github-app";
+  return gitProviderOf(repoUrlOf(env)) === "gitlab" ? "gitlab" : "github";
+};
+
 export const deployPartsOf = (env) =>
-  !env || managedRepoOf(env) ? DEPLOY_PARTS : MANUAL_DEPLOY_PARTS;
+  ({
+    "github-app": DEPLOY_PARTS,
+    gitlab: GITLAB_DEPLOY_PARTS,
+    github: MANUAL_DEPLOY_PARTS,
+  })[deployHostOf(env)];
 
 // The three parts of the AWS connect dialog. Progress only moves forward: a
 // user who opened CloudShell by hand and copied the command has done both.
