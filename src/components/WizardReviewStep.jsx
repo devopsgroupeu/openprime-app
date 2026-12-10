@@ -306,9 +306,16 @@ const WizardReviewStep = ({
               <DetailRow label="Branch or revision">
                 <Value mono>{git.branch}</Value>
               </DetailRow>
-              {sshRepository && (
+              {sshRepository ? (
                 <DetailRow label="Deploy key">
                   <Value>{sshKeySet ? "Set" : ""}</Value>
+                </DetailRow>
+              ) : (
+                <DetailRow label="Pipeline secrets">
+                  <Value>
+                    OpenPrime sets them on every push, with this
+                    environment&apos;s AWS key
+                  </Value>
                 </DetailRow>
               )}
             </>

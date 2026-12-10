@@ -240,6 +240,43 @@ describe("WizardReviewStep summary", () => {
 
 // Like the Helm step: Argo CD and Karpenter are always installed, a stored
 // selection of them is not a chart the user picked.
+// Review of #103 (2026-12-10): OpenPrime puts the environment's AWS key into
+// the repository's Actions secrets on every push. Said before creating.
+describe("WizardReviewStep pipeline secrets", () => {
+  const appRepo = {
+    enabled: true,
+    provider: "github-app",
+    installationId: "inst-mock-1",
+    owner: "openprime",
+    name: "demo-infra",
+    url: "git@github.com:openprime/demo-infra.git",
+    branch: "main",
+  };
+
+  it("says OpenPrime sets the AWS key in a GitHub App repository", () => {
+    renderStep({ ...baseEnv, gitRepository: appRepo });
+    expect(screen.getByText("Pipeline secrets")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "OpenPrime sets them on every push, with this environment's AWS key",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("has no such row for an SSH repository", () => {
+    renderStep({
+      ...baseEnv,
+      gitRepository: {
+        enabled: true,
+        url: "git@gitlab.com:acme/infra.git",
+        branch: "main",
+        sshKey: "key",
+      },
+    });
+    expect(screen.queryByText("Pipeline secrets")).toBeNull();
+  });
+});
+
 describe("WizardReviewStep Helm charts", () => {
   it("lists only the charts the Helm step lists", () => {
     renderStep({

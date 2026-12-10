@@ -82,6 +82,21 @@ describe("GitRepositorySection with a GitHub App", () => {
     expect(latest.gitRepository).not.toHaveProperty("provider", "github-app");
   });
 
+  // Review of #103 (2026-12-10): copying the AWS key into the repository
+  // happened silently.
+  it("says the AWS key goes into the repository's secrets", async () => {
+    render(<Harness initial={withRepo({})} />);
+
+    const mode = await screen.findByLabelText("Connect with");
+    expect(
+      screen.getByText(
+        /OpenPrime puts the access key of this environment's AWS account/,
+      ),
+    ).toHaveTextContent("AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY");
+    fireEvent.change(mode, { target: { value: "ssh" } });
+    expect(screen.queryByText(/OpenPrime puts the access key/)).toBeNull();
+  });
+
   it("keeps an environment's SSH repository on SSH", async () => {
     render(
       <Harness

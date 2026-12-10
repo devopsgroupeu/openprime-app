@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { gitHost, gitLogo, gitProviderOf } from "../../../../config/logos";
 import { githubStatus } from "../../../../services/githubService";
 import { useOnboarding } from "../../../../contexts/OnboardingContext";
+import { Callout } from "@/components/shared/callout";
 import { LogoTile } from "@/components/shared/logo-tile";
 import {
   SettingsRow,
@@ -302,6 +303,17 @@ const GitRepositorySection = ({
               </>
             )}
           </SettingsRowGroup>
+          {/* The push sets the pipeline's secrets itself (the backend's
+              githubDeliveryService): say whose key goes there. */}
+          {mode === "app" && (
+            <Callout variant="info">
+              On every push, OpenPrime puts the access key of this
+              environment&apos;s AWS account into the repository&apos;s Actions
+              secrets (AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY), so the
+              pipeline can build in AWS. Anyone who can change this
+              repository&apos;s workflows can use that key.
+            </Callout>
+          )}
         </>
       )}
     </SettingsSection>
