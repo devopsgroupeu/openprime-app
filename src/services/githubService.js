@@ -27,6 +27,11 @@ export const createRepository = (installationId, name) =>
 export const connectGithub = (body) =>
   authService.post("/github/connect", body);
 
+// Forget a connection in OpenPrime; the App stays installed on GitHub, at
+// `settingsUrl`.
+export const removeInstallation = (installationId) =>
+  authService.delete(`/github/installations/${installationId}`);
+
 // The SSH address Argo CD pulls with; the push itself goes through the App.
 export const sshAddress = (owner, name) =>
   `git@github.com:${owner}/${name}.git`;
@@ -41,6 +46,19 @@ export const safeReturnTo = (value) =>
 // yet); GitHub comes back to /github/callback, which returns to `returnTo`.
 export async function startConnect(returnTo) {
   const { url } = await authService.get("/github/authorize-url");
+  try {
+    sessionStorage.setItem(RETURN_TO_KEY, returnTo);
+  } catch {
+    /* private mode: the callback returns to the wizard */
+  }
+  window.location.assign(url);
+}
+
+// Install the App on one more GitHub account. GitHub's install page lists the
+// user's accounts; one that already has the App opens its settings instead
+// and does not come back.
+export async function startInstall(returnTo) {
+  const { url } = await authService.get("/github/install-url");
   try {
     sessionStorage.setItem(RETURN_TO_KEY, returnTo);
   } catch {
