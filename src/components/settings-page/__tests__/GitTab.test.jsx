@@ -33,7 +33,7 @@ describe("GitTab", () => {
   it("opens GitHub in a new tab, then refreshes the accounts by signing in again", async () => {
     render(<GitTab />);
     fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
-    expect(openInstallPage).toHaveBeenCalled();
+    expect(openInstallPage).toHaveBeenCalledWith("/settings/git");
     expect(await screen.findByRole("status")).toHaveTextContent(
       "GitHub opened in a new tab.",
     );

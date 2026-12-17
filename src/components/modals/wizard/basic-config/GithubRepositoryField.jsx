@@ -132,7 +132,7 @@ export default function GithubRepositoryField({
   const addAccount = async () => {
     setLoadError(null);
     try {
-      await openInstallPage();
+      await openInstallPage(`${pathname}${search}`);
       setInstallOpened(true);
     } catch (err) {
       setLoadError(serverMessage(err));

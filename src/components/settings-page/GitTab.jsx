@@ -24,7 +24,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { serverMessage } from "@/lib/describe-error";
 
-// GitHub comes back here after Connect and Refresh accounts.
+// GitHub comes back here after Connect, Refresh accounts and Add account.
 const RETURN_TO = "/settings/git";
 
 /**
@@ -73,7 +73,7 @@ export default function GitTab() {
   const addAccount = async () => {
     setActionError(null);
     try {
-      await openInstallPage();
+      await openInstallPage(RETURN_TO);
       setInstallOpened(true);
     } catch (err) {
       setActionError(serverMessage(err));

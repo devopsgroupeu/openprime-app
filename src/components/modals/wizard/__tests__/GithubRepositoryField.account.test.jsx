@@ -73,7 +73,7 @@ describe("GithubRepositoryField accounts", () => {
   it("opens GitHub in a new tab from Add account, then refreshes the accounts here", async () => {
     renderField(picked, { isEditMode: true });
     fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
-    expect(openInstallPage).toHaveBeenCalled();
+    expect(openInstallPage).toHaveBeenCalledWith("/environments/env-1/edit");
     fireEvent.click(
       await screen.findByRole("button", { name: "Refresh accounts" }),
     );
