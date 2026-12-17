@@ -218,6 +218,14 @@ export const awsServices = {
         description: "Enable cluster creator admin permissions",
         defaultValue: false,
       },
+      adminPrincipalArns: {
+        type: FIELD_TYPES.ARRAY,
+        name: "adminPrincipalArns",
+        displayName: "Cluster Admin ARNs",
+        description:
+          "IAM role or user ARNs that get cluster-admin through EKS access entries (one per line)",
+        defaultValue: [],
+      },
       endpointPublicAccess: {
         type: FIELD_TYPES.TOGGLE,
         name: "endpointPublicAccess",

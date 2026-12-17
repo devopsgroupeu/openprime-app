@@ -346,6 +346,18 @@
           "description": "Enable cluster creator admin permissions",
           "type": "toggle"
         },
+        "adminPrincipalArns": {
+          "name": "adminPrincipalArns",
+          "path": "services.eks.adminPrincipalArns",
+          "tfVar": "eks_admin_principal_arns",
+          "valueType": "list",
+          "defaultValue": [],
+          "file": "templates/terraform/aws/terraform.auto.tfvars",
+          "line": 63,
+          "displayName": "Cluster Admin ARNs",
+          "description": "IAM role or user ARNs that get cluster-admin through EKS access entries (one per line)",
+          "type": "array"
+        },
         "endpointPublicAccess": {
           "name": "endpointPublicAccess",
           "path": "services.eks.endpointPublicAccess",
