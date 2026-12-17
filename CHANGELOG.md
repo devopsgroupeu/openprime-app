@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.3](https://github.com/devopsgroupeu/openprime-app/compare/v2.0.2...v2.0.3) (2026-12-17)
+
+### 🏗️ Build System
+
+* **deps:** bump nginx ([#134](https://github.com/devopsgroupeu/openprime-app/issues/134)) ([d2c6e7f](https://github.com/devopsgroupeu/openprime-app/commit/d2c6e7ffb8855c8add933fe4998d0d28bd57fe1e))
+
 ## [2.0.2](https://github.com/devopsgroupeu/openprime-app/compare/v2.0.1...v2.0.2) (2026-12-10)
 
 ### 🏗️ Build System
