@@ -225,6 +225,14 @@ export const awsServices = {
         description: "Enable public access to cluster endpoint",
         defaultValue: true,
       },
+      endpointPublicAccessCidrs: {
+        type: FIELD_TYPES.ARRAY,
+        name: "endpointPublicAccessCidrs",
+        displayName: "Public Endpoint CIDRs",
+        description:
+          "CIDR blocks allowed to reach the public API endpoint (one per line), 0.0.0.0/0 allows any",
+        defaultValue: ["0.0.0.0/0"],
+      },
       authenticationMode: {
         type: FIELD_TYPES.DROPDOWN,
         name: "authenticationMode",
@@ -328,7 +336,7 @@ export const awsServices = {
       networkPolicyEnabled: {
         type: FIELD_TYPES.TOGGLE,
         name: "networkPolicyEnabled",
-        displayName: "Enable baseline NetworkPolicies",
+        displayName: "Enable baseline NetworkPolicies (needs Intra Subnets)",
         description:
           "Restrict ingress to the cert-manager, external-dns and monitoring namespaces. Off by default: it changes how traffic reaches your cluster and is best enabled once the cluster is running.",
         defaultValue: false,

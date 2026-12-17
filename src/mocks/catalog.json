@@ -303,7 +303,7 @@
           "valueType": "boolean",
           "type": "toggle",
           "defaultValue": false,
-          "displayName": "Enable baseline NetworkPolicies",
+          "displayName": "Enable baseline NetworkPolicies (needs Intra Subnets)",
           "sectionGated": true,
           "file": "/Users/reibek/Code/DevOpsGroup/customers/[OP] OpenPrime/openprime-infra-templates/templates/terraform/aws/network_policies.tf",
           "line": 1
@@ -357,6 +357,18 @@
           "displayName": "Public Endpoint",
           "description": "Enable public access to cluster endpoint",
           "type": "toggle"
+        },
+        "endpointPublicAccessCidrs": {
+          "name": "endpointPublicAccessCidrs",
+          "path": "services.eks.endpointPublicAccessCidrs",
+          "tfVar": "endpoint_public_access_cidrs",
+          "valueType": "list",
+          "defaultValue": ["0.0.0.0/0"],
+          "file": "templates/terraform/aws/terraform.auto.tfvars",
+          "line": 65,
+          "displayName": "Public Endpoint CIDRs",
+          "description": "CIDR blocks allowed to reach the public API endpoint (one per line), 0.0.0.0/0 allows any",
+          "type": "array"
         },
         "authenticationMode": {
           "name": "authenticationMode",
