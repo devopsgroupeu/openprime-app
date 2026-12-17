@@ -606,6 +606,7 @@ const BasicConfigStep = ({
         setNewEnv={setNewEnv}
         sshKeys={sshKeys}
         urlError={errorFor("gitUrl")}
+        isEditMode={isEditMode}
       />
 
       <OtherSpecificationsSection />

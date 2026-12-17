@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { Download, ExternalLink, Eye, EyeOff } from "lucide-react";
 import { strToU8, zipSync } from "fflate";
 import { useOnboarding } from "../../../../contexts/OnboardingContext";
+import { gitProviderOf } from "../../../../config/logos";
 import { deployKeysLink } from "../../../../utils/repoAddress";
 import { Callout } from "@/components/shared/callout";
 import { CopyButton } from "@/components/shared/copy-button";
@@ -48,8 +49,13 @@ function downloadKeys(pair) {
 export default function SshKeyTabs({ sshKeys: keyState, gitRepository }) {
   const id = useId();
   const setGuideWizard = useOnboarding()?.setWizard;
-  // The page on GitHub that takes the key, built from the repository address.
+  // The page on GitHub or GitLab that takes the key, built from the
+  // repository address, and the name of the box that lets it push there.
   const deployKeys = deployKeysLink(gitRepository?.url);
+  const writeBox =
+    gitProviderOf(gitRepository?.url) === "gitlab"
+      ? "Grant write permissions to this key"
+      : "Allow write access";
   const [privateKeyVisible, setPrivateKeyVisible] = useState(false);
   const [downloadError, setDownloadError] = useState("");
   const configured = Boolean(gitRepository?.sshKeyConfigured);
@@ -84,10 +90,8 @@ export default function SshKeyTabs({ sshKeys: keyState, gitRepository }) {
   const deployKeysNote = (
     <p className="text-xs text-muted-foreground">
       Add the public key to your repository&apos;s deploy keys and tick{" "}
-      <strong className="font-medium text-foreground">
-        Allow write access
-      </strong>
-      ; without it the push is refused.
+      <strong className="font-medium text-foreground">{writeBox}</strong>;
+      without it the push is refused.
       {deployKeys ? (
         <>
           {" "}
@@ -298,12 +302,12 @@ export default function SshKeyTabs({ sshKeys: keyState, gitRepository }) {
               </div>
             </div>
             {/* Rotating: the new key only takes over on save, and the old one
-                stays valid on GitHub until it is removed there. */}
+                stays valid on the Git host until it is removed there. */}
             {configured && (
               <Callout variant="warning">
                 This key replaces the current one{fingerprint} once you save the
-                environment. After saving, delete the old key on the same GitHub
-                page.
+                environment. After saving, delete the old key on the same deploy
+                keys page.
               </Callout>
             )}
           </>

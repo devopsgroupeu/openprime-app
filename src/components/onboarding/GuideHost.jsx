@@ -5,7 +5,14 @@ import { useOnboarding } from "../../contexts/OnboardingContext";
 import { useToast } from "../../contexts/ToastContext";
 import DeployGuideDialog from "./DeployGuideDialog";
 import GuideSpotlight, { guideControl } from "./GuideSpotlight";
-import { STEPS, STEP_ORDER, repoUrlOf, whereHint } from "./guideSteps";
+import {
+  STEPS,
+  STEP_ORDER,
+  deployHostOf,
+  managedRepoOf,
+  repoUrlOf,
+  whereHint,
+} from "./guideSteps";
 import { useGuidePoints } from "./useGuidePoints";
 
 // How long a click on a step may take to reach a page that has its points
@@ -37,16 +44,17 @@ const GuideHost = () => {
   const { state: sidebarState, isMobile } = useSidebar();
   const { point, tourPoints } = useGuidePoints();
   const previous = useRef(undefined);
+  const previousFocus = useRef(undefined);
   const shownPath = useRef(null);
   const ready = Boolean(guide?.ready);
   const current = guide?.current ?? null;
+  const focusId = guide?.focus?.id ?? null;
   const showing = Boolean(guide?.showing);
   const shownLabel = guide?.shownPoint ?? null;
   const showOn = guide?.showOn ?? null;
   const setShownPoint = guide?.setShownPoint;
   const endShowing = guide?.endShowing;
   const setJustDone = guide?.setJustDone;
-  const setWizard = guide?.setWizard;
   // The toast API is a new object on every render; an effect depending on it
   // would re-run and cancel its own timer.
   const toastRef = useRef(toast);
@@ -93,23 +101,23 @@ const GuideHost = () => {
     return undefined;
   }, [showing, shownLabel, lost, pathname, endShowing]);
 
-  // The guide cannot see GitHub; opening the deploy keys page counts as done.
-  const markDeployKeysOpened = useCallback(
-    () => setWizard?.((prev) => prev && { ...prev, deployKeysOpened: true }),
-    [setWizard],
-  );
-
   // A step just ticked: say so in the card for a moment, so the user sees
   // their action counted before the next step takes its place.
   useEffect(() => {
     if (!ready) return undefined;
     const before = previous.current;
+    const beforeFocus = previousFocus.current;
     previous.current = current;
+    previousFocus.current = focusId;
     if (before === undefined || before === null || before === current) {
       return undefined;
     }
+    // Another environment followed (picked, or a newer one created): its
+    // steps are not something the user just did. From none to the first one
+    // is the environment just created.
+    if (beforeFocus && beforeFocus !== focusId) return undefined;
     if (current === null) {
-      toastRef.current.success("Your first environment is set up.");
+      toastRef.current.success("Your environment is set up.");
       return undefined;
     }
     if (STEP_ORDER.indexOf(current) < STEP_ORDER.indexOf(before)) {
@@ -120,7 +128,7 @@ const GuideHost = () => {
     setJustDone(STEPS[STEP_ORDER[STEP_ORDER.indexOf(current) - 1]].doneText);
     const timer = setTimeout(() => setJustDone(null), 8000);
     return () => clearTimeout(timer);
-  }, [ready, current, setJustDone]);
+  }, [ready, current, focusId, setJustDone]);
 
   if (!guide?.active) return null;
 
@@ -140,15 +148,12 @@ const GuideHost = () => {
     (shown?.done && hintFor(next)) ||
     shown?.text;
 
-  // A point with a page to open has it in the card: the repository's deploy
-  // keys page in the wizard. Step 2's tour rings Open GitHub itself, so its
-  // card has no second one.
+  // A point with a page to open has it in the card (none at the moment).
   const action = shown?.link
     ? {
         href: shown.link.href,
         title: shown.link.label,
-        label: shown.done ? "Open again" : "Open deploy keys",
-        onClick: markDeployKeysOpened,
+        label: shown.done ? "Open again" : "Open",
       }
     : null;
   // "2 of 3" in a tour of more than one point.
@@ -186,7 +191,9 @@ const GuideHost = () => {
 
       <DeployGuideDialog
         isOpen={guide.deployGuideOpen && current === "deploy"}
-        repoUrl={repoUrlOf(guide.pushTarget) || guide.repoUrl}
+        repoUrl={repoUrlOf(guide.pushTarget)}
+        managed={managedRepoOf(guide.pushTarget)}
+        host={deployHostOf(guide.pushTarget)}
         rememberedAwsKey={guide.connectedAwsKey}
         onClose={guide.closeDeployGuide}
         onCloseAutoFocus={guide.returnDialogFocus}

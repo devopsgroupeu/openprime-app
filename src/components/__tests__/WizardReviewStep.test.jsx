@@ -48,18 +48,23 @@ describe("WizardReviewStep readiness gates", () => {
     expect(screen.getByText("Delivery is incomplete.")).toBeInTheDocument();
   });
 
-  it("warns when a Git repository URL is set without an SSH key", () => {
+  // The GitHub App pushes: a picked repository needs no deploy key.
+  it("asks for no deploy key once a repository is picked", () => {
     renderStep({
       ...baseEnv,
       gitRepository: {
         enabled: true,
+        provider: "github-app",
+        installationId: "inst-mock-1",
+        owner: "openprime",
+        name: "demo-infra",
         url: "git@github.com:openprime/demo-infra.git",
         branch: "main",
-        sshKey: "",
       },
     });
 
-    expect(screen.getByText(CONSEQUENCE_NO_KEY)).toBeInTheDocument();
+    expect(screen.queryByText(CONSEQUENCE_NO_KEY)).not.toBeInTheDocument();
+    expect(screen.queryByText("Deploy key")).toBeNull();
   });
 
   // Switching git off keeps its fields; the repository is what is missing.
@@ -114,7 +119,7 @@ describe("WizardReviewStep readiness gates", () => {
     expect(
       screen.getByText("Delivery is incomplete.").parentElement,
     ).toHaveTextContent(
-      "Push to git and Helm charts stay unavailable until you add the repository URL.",
+      "Push to git and Helm charts stay unavailable until you add a repository.",
     );
     expect(screen.queryByText("Basics needs attention.")).toBeNull();
     expect(document.querySelectorAll('[data-slot="callout"]')).toHaveLength(1);
@@ -235,6 +240,43 @@ describe("WizardReviewStep summary", () => {
 
 // Like the Helm step: Argo CD and Karpenter are always installed, a stored
 // selection of them is not a chart the user picked.
+// Review of #103 (2026-12-10): OpenPrime puts the environment's AWS key into
+// the repository's Actions secrets on every push. Said before creating.
+describe("WizardReviewStep pipeline secrets", () => {
+  const appRepo = {
+    enabled: true,
+    provider: "github-app",
+    installationId: "inst-mock-1",
+    owner: "openprime",
+    name: "demo-infra",
+    url: "git@github.com:openprime/demo-infra.git",
+    branch: "main",
+  };
+
+  it("says OpenPrime sets the AWS key in a GitHub App repository", () => {
+    renderStep({ ...baseEnv, gitRepository: appRepo });
+    expect(screen.getByText("Pipeline secrets")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "OpenPrime sets them on every push, with this environment's AWS key",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("has no such row for an SSH repository", () => {
+    renderStep({
+      ...baseEnv,
+      gitRepository: {
+        enabled: true,
+        url: "git@gitlab.com:acme/infra.git",
+        branch: "main",
+        sshKey: "key",
+      },
+    });
+    expect(screen.queryByText("Pipeline secrets")).toBeNull();
+  });
+});
+
 describe("WizardReviewStep Helm charts", () => {
   it("lists only the charts the Helm step lists", () => {
     renderStep({

@@ -10,8 +10,13 @@ import "./styles/ui-tokens.css";
 import App from "./App";
 import { validateEnvironmentVariables } from "./utils/envValidator";
 import { isMockMode } from "./utils/mockMode";
+import { renameGithubCallbackParams } from "./utils/githubCallback";
 
 async function bootstrap() {
+  // Before Keycloak starts: it refuses GitHub's `code` and `state` in the
+  // address it logs in with.
+  renameGithubCallbackParams();
+
   // Mock mode: start the MSW worker so all backend calls are served by fixtures
   // (FE-only dev / preview / screenshots — no real backend, DB, or Keycloak).
   if (isMockMode()) {

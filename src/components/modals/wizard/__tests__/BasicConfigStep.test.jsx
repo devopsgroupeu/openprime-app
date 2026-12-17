@@ -4,28 +4,16 @@ import { MemoryRouter } from "react-router";
 import BasicConfigStep, { GLOBAL_PREFIX_RE } from "../BasicConfigStep";
 import { ToastProvider } from "../../../../contexts/ToastContext";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { useSshKeyGeneration } from "../../../wizard-page/useSshKeyGeneration";
 
 // Stateful harness: BasicConfigStep is controlled (newEnv / setNewEnv), so the
 // toggles need a real state owner to re-render on change — mirrors the wizard.
 function Harness({ initial, ...props }) {
   const [newEnv, setNewEnv] = useState(initial);
-  const sshKeys = useSshKeyGeneration({
-    newEnv,
-    setNewEnv,
-    active: true,
-    identity: "test",
-  });
   return (
     <MemoryRouter>
       <TooltipProvider>
         <ToastProvider>
-          <BasicConfigStep
-            newEnv={newEnv}
-            setNewEnv={setNewEnv}
-            sshKeys={sshKeys}
-            {...props}
-          />
+          <BasicConfigStep newEnv={newEnv} setNewEnv={setNewEnv} {...props} />
         </ToastProvider>
       </TooltipProvider>
     </MemoryRouter>
@@ -162,12 +150,61 @@ describe("BasicConfigStep", () => {
     ).toBeInTheDocument();
   });
 
-  it("reveals the Git Repository config when its toggle is enabled", () => {
+  // The repository comes from the GitHub App: a picker, no address to type
+  // and no deploy key.
+  it("reveals the GitHub repository picker when its toggle is enabled", async () => {
     renderStep();
-    expect(screen.queryByText("Repository URL")).not.toBeInTheDocument();
+    expect(screen.queryByText("Repository")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("switch", { name: /git repository/i }));
-    expect(screen.getByText("Repository URL")).toBeInTheDocument();
-    expect(screen.getByText(/SSH private key/i)).toBeInTheDocument();
+    const picker = await screen.findByRole("combobox", { name: "Repository" });
+    expect(
+      within(picker).getByRole("option", { name: "openprime/demo-infra" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByPlaceholderText("git@github.com:org/repo.git"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/SSH private key/i)).not.toBeInTheDocument();
+  });
+
+  // Found in review 2026-12-09: a repository whose connection was removed
+  // still showed as picked and was saved with that connection.
+  it("asks to pick again a repository whose GitHub connection is gone", async () => {
+    renderStep({
+      ...awsEnv,
+      gitRepository: {
+        enabled: true,
+        provider: "github-app",
+        installationId: "inst-removed",
+        owner: "acme",
+        name: "infra",
+        url: "git@github.com:acme/infra.git",
+        branch: "main",
+      },
+    });
+    const picker = await screen.findByRole("combobox", { name: "Repository" });
+    expect(picker).toHaveValue("");
+    expect(picker).toHaveAccessibleDescription(
+      "The GitHub connection of acme/infra is gone. Pick the repository again.",
+    );
+  });
+
+  it("says Connect GitHub leaves the page when editing", async () => {
+    const { server } = await import("../../../../mocks/server");
+    const { http, HttpResponse } = await import("msw");
+    server.use(
+      http.get("*/github/installations", () =>
+        HttpResponse.json({ installations: [] }),
+      ),
+    );
+    renderStep(
+      { ...awsEnv, gitRepository: { enabled: true, branch: "main" } },
+      { isEditMode: true },
+    );
+    expect(
+      await screen.findByText(
+        /This leaves the page: save your other changes first\./,
+      ),
+    ).toBeInTheDocument();
   });
 
   // Guards OP-182: a provider with no provisioning path must not be selectable.

@@ -1,4 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { server } from "../../../../mocks/server";
 import GitRepositorySection from "../basic-config/GitRepositorySection";
 
 // OP-250 / OP-251: the GitLab walk (OP-248) hit two GitLab-only prerequisites
@@ -96,8 +98,21 @@ describe("GitRepositorySection — GitLab prerequisites", () => {
     ).toHaveAttribute("src", "/assets/chart-logos/github.svg");
   });
 
-  it("shows no GitLab notes before a URL is entered", () => {
-    renderWith("");
+  // An empty URL shows the SSH field only without a GitHub App.
+  it("shows no GitLab notes before a URL is entered", async () => {
+    server.use(
+      http.get("*/github/status", () => HttpResponse.json({ enabled: false })),
+    );
+    render(
+      <GitRepositorySection
+        newEnv={envWithRepo("")}
+        setNewEnv={() => {}}
+        sshKeys={sshKeys}
+      />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: /what your ci needs/i }),
+    );
     expect(protectedNote()).not.toBeInTheDocument();
     expect(verificationNote()).not.toBeInTheDocument();
   });

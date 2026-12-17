@@ -79,7 +79,12 @@ const EnvironmentHeader = ({
     statusDisplay(getEffectiveStatus(environment)).key,
   );
   const guide = useOnboarding();
-  const guidedPush = Boolean(guide?.active && guide.current === "push");
+  // Only on the environment the guide follows.
+  const guidedPush = Boolean(
+    guide?.active &&
+    guide.current === "push" &&
+    String(guide.focus?.id) === String(environment.id),
+  );
   // Below lg in the menu, unless the guide points at them.
   const belowLg = guidedPush ? undefined : "max-lg:hidden";
 

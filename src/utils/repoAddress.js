@@ -1,5 +1,5 @@
-// Repository addresses as people paste them, and the GitHub page that takes
-// a deploy key. Used by the setup guide and the wizard.
+// Repository addresses as people paste them, and the GitHub and GitLab pages
+// that take a deploy key and the pipeline's secrets. Used by the setup guide and the wizard.
 
 // The push needs the SSH address (git@host:owner/repo.git). People paste what
 // they have, most often the web address from the browser's address bar, so a
@@ -52,10 +52,44 @@ export const githubPages = (repoUrl = "") => {
   };
 };
 
+// The GitLab pages of a repository, on gitlab.com or a self-hosted GitLab
+// (recognised, as for its logo, by "gitlab" in the host name). GitLab nests
+// groups, so the path is everything after the host. The pipeline is the
+// generated templates/.gitlab-ci.yml.
+export const gitlabPages = (repoUrl = "") => {
+  const value = String(repoUrl)
+    .trim()
+    .replace(/\/$/, "")
+    .replace(/\.git$/i, "");
+  const match =
+    value.match(/^git@([\w.-]+):([\w.-]+(?:\/[\w.-]+)+)$/) ||
+    value.match(
+      /^ssh:\/\/[\w.-]+@([\w.-]+)(?::\d+)?\/([\w.-]+(?:\/[\w.-]+)+)$/,
+    ) ||
+    value.match(/^https:\/\/([\w.-]+)\/([\w.-]+(?:\/[\w.-]+)+)$/);
+  if (!match || !/gitlab/i.test(match[1])) return null;
+  const [, host, path] = match;
+  const base = `https://${host}/${path}`;
+  return {
+    name: path,
+    deployKeys: `${base}/-/settings/repository#js-deploy-keys-settings`,
+    variables: `${base}/-/settings/ci_cd#js-cicd-variables-settings`,
+    jobToken: `${base}/-/settings/ci_cd#js-token-access`,
+    pipelines: `${base}/-/pipelines`,
+  };
+};
+
 // The page where a deploy key is added, with the label the guide shows.
 export const deployKeysLink = (repoUrl = "") => {
-  const pages = githubPages(repoUrl);
-  return pages
-    ? { href: pages.deployKeysNew, label: `Open deploy keys for ${pages.name}` }
+  const github = githubPages(repoUrl);
+  if (github) {
+    return {
+      href: github.deployKeysNew,
+      label: `Open deploy keys for ${github.name}`,
+    };
+  }
+  const gitlab = gitlabPages(repoUrl);
+  return gitlab
+    ? { href: gitlab.deployKeys, label: `Open deploy keys for ${gitlab.name}` }
     : null;
 };

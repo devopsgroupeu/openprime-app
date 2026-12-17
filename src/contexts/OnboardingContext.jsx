@@ -8,18 +8,19 @@ import {
   useState,
 } from "react";
 import authService from "../services/authService";
-import { repoUrlOf } from "../components/onboarding/guideSteps";
+import { githubStatus, listInstallations } from "../services/githubService";
 
 // State of the setup guide (OP-283) for the whole app, so the guide can follow
 // the user from page to page. Each step is worked out from real data where the
-// app can see it (a saved AWS key, environments, a successful push). What it
-// cannot see (the repository the user created on GitHub, a deployment run
-// there) and whether the guide is collapsed live in the user's preferences, so
-// the guide reads the same on every device.
+// app can see it (a saved AWS key, a GitHub connection, environments, a
+// successful push). What it cannot see (a deployment run on GitHub) and
+// whether the guide is collapsed live in the user's preferences, so the guide
+// reads the same on every device. The account steps (AWS, GitHub) are done
+// once; the environment steps follow one environment (`focus`), so they start
+// again for every new one.
 //
 // Pages that host a step report their progress here: the AWS connect dialog
-// (setAwsProgress) and the wizard (setWizard), both null while closed, and
-// step 2's form on the Get started page (setRepoProgress).
+// (setAwsProgress) and the wizard (setWizard), both null while closed.
 //
 // The guide is drawn in several places at once (the sidebar card, the top
 // bar entry, the Get started page) around one GuideHost in the shell, which
@@ -38,7 +39,12 @@ const OnboardingContext = createContext(null);
 
 export const useOnboarding = () => useContext(OnboardingContext);
 
-const pushedOk = (env) => env.last_push_status === "succeeded";
+const pushedOk = (env) => env?.last_push_status === "succeeded";
+
+const newestFirst = (list) =>
+  [...list].sort((a, b) =>
+    String(b.created_at || "").localeCompare(String(a.created_at || "")),
+  );
 
 export function OnboardingProvider({
   environments = [],
@@ -49,13 +55,13 @@ export function OnboardingProvider({
   const [prefs, setPrefs] = useState(null);
   const [hasCredentials, setHasCredentials] = useState(null);
   const [awsProgress, setAwsProgress] = useState(null);
-  // Step 2's tour: whether Open GitHub was clicked and whether the address
-  // field has something in it. Only in this page's memory, like the wizard's
-  // deployKeysOpened.
-  const [repoProgress, setRepoProgress] = useState({
-    opened: false,
-    address: false,
-  });
+  // GitHub connected (an installation of the App): null until known.
+  const [githubConnected, setGithubConnected] = useState(null);
+  // Whether this OpenPrime has a GitHub App at all: null until known.
+  const [githubApp, setGithubApp] = useState(null);
+  // The environment the environment steps follow, picked on the Get started
+  // page; null follows the newest one not through yet.
+  const [focusId, setFocusId] = useState(null);
   const [wizard, setWizard] = useState(null);
   const [showing, setShowing] = useState(false);
   const [shownPoint, setShownPoint] = useState(null);
@@ -96,8 +102,23 @@ export function OnboardingProvider({
     [],
   );
 
+  const loadGithub = useCallback(
+    () =>
+      githubStatus()
+        .then((enabled) => {
+          setGithubApp(enabled);
+          return enabled
+            ? listInstallations().then((list) => list.length > 0)
+            : false;
+        })
+        .then(setGithubConnected)
+        .catch(() => setGithubConnected((known) => known ?? false)),
+    [],
+  );
+
   useEffect(() => {
     let active = true;
+    loadGithub();
     authService
       .get("/users/me/preferences")
       .then((res) => {
@@ -110,12 +131,22 @@ export function OnboardingProvider({
     return () => {
       active = false;
     };
-  }, [loadCredentials]);
+  }, [loadCredentials, loadGithub]);
 
   const refresh = useCallback(() => {
     loadCredentials();
+    loadGithub();
     refreshEnvironmentsRef.current?.();
-  }, [loadCredentials]);
+  }, [loadCredentials, loadGithub]);
+
+  // A new environment: the environment steps follow it, not the one picked
+  // before it was created.
+  const environmentCount = environments.length;
+  const seenCount = useRef(environmentCount);
+  useEffect(() => {
+    if (environmentCount > seenCount.current) setFocusId(null);
+    seenCount.current = environmentCount;
+  }, [environmentCount]);
 
   // Something may have changed in another tab (a key saved, a push started
   // there): look again when the user comes back to this one.
@@ -139,33 +170,62 @@ export function OnboardingProvider({
       );
   }, []);
 
+  // Deployed is the user's word (the deploy guide's Done or Mark as done),
+  // kept per environment. Before that it was one flag for the account, set
+  // for the first environment: it still counts for the oldest pushed one.
+  const deployedIds = useMemo(() => {
+    const ids = new Set((prefs?.deployedEnvironments || []).map(String));
+    if (prefs?.deployed) {
+      const first = newestFirst(environments.filter(pushedOk)).at(-1);
+      if (first) ids.add(String(first.id));
+    }
+    return ids;
+  }, [prefs, environments]);
+  const deployedOk = useCallback(
+    (env) => Boolean(env) && deployedIds.has(String(env.id)),
+    [deployedIds],
+  );
+  const through = useCallback(
+    (env) => pushedOk(env) && deployedOk(env),
+    [deployedOk],
+  );
+
+  // The environment the environment steps follow: the one picked, else the
+  // newest not through yet, else the newest. None before the first one.
+  const ordered = useMemo(() => newestFirst(environments), [environments]);
+  const focus =
+    ordered.find((env) => String(env.id) === String(focusId)) ||
+    ordered.find((env) => !through(env)) ||
+    ordered[0] ||
+    null;
+
+  // Repositories over SSH with a deploy key instead of the GitHub App: on an
+  // OpenPrime without an App (self-hosted installs), or chosen in step 2 for
+  // GitLab or another Git host. Then there is nothing to connect, and the
+  // wizard asks for the repository's SSH address and a deploy key.
+  const sshRepository = githubApp === false || Boolean(prefs?.sshRepository);
+
   const steps = useMemo(
     () => [
       { id: "aws", done: Boolean(hasCredentials) },
-      {
-        id: "repo",
-        done:
-          Boolean(prefs?.repoUrl) ||
-          environments.some((env) => Boolean(repoUrlOf(env))),
-      },
-      { id: "environment", done: environments.length > 0 },
-      { id: "push", done: environments.some(pushedOk) },
-      { id: "deploy", done: Boolean(prefs?.deployed) },
+      { id: "github", done: Boolean(githubConnected) || sshRepository },
+      { id: "environment", done: Boolean(focus) },
+      { id: "push", done: pushedOk(focus) },
+      { id: "deploy", done: deployedOk(focus) },
     ],
-    [hasCredentials, prefs, environments],
+    [hasCredentials, githubConnected, sshRepository, focus, deployedOk],
   );
 
-  const ready = available && prefs !== null && hasCredentials !== null;
+  const ready =
+    available &&
+    prefs !== null &&
+    hasCredentials !== null &&
+    githubConnected !== null;
   const current = steps.find((step) => !step.done)?.id ?? null;
   const doneCount = steps.filter((step) => step.done).length;
 
-  // The environment the push step leads to: one with a repository that has
-  // not been pushed yet, else any with a repository, else the newest.
-  const pushTarget =
-    environments.find((env) => repoUrlOf(env) && !pushedOk(env)) ||
-    environments.find((env) => repoUrlOf(env)) ||
-    environments[0] ||
-    null;
+  // The push step and the deploy guide lead to the environment followed.
+  const pushTarget = focus;
 
   const showWhere = useCallback((from = null, path = null) => {
     returnTo.current = from;
@@ -204,13 +264,21 @@ export function OnboardingProvider({
       pushTarget,
       collapsed: Boolean(prefs?.collapsed),
       setCollapsed: (collapsed) => savePrefs({ collapsed }),
-      // The repository the user created (or already had) in step 2. The wizard
-      // fills it in, so step 3 has one field less.
-      repoUrl: prefs?.repoUrl || "",
-      saveRepoUrl: (repoUrl) => savePrefs({ repoUrl }),
+      githubApp,
+      sshRepository,
+      chooseSshRepository: (on) => savePrefs({ sshRepository: on }),
+      focus,
+      // `ordered` newest first, with `through` (pushed and deployed) for the
+      // Get started page's picker.
+      ordered,
+      through,
+      setFocusId,
       markDeployed: () => {
+        if (!focus) return;
         setConnectedAwsKey(null);
-        savePrefs({ deployed: true });
+        const ids = new Set(prefsRef.current.deployedEnvironments || []);
+        ids.add(String(focus.id));
+        savePrefs({ deployedEnvironments: [...ids] });
       },
       connectedAwsKey,
       rememberAwsKey: (credentials) =>
@@ -224,8 +292,6 @@ export function OnboardingProvider({
         ),
       awsProgress,
       setAwsProgress,
-      repoProgress,
-      setRepoProgress,
       wizard,
       setWizard,
       showing,
@@ -262,10 +328,14 @@ export function OnboardingProvider({
       doneCount,
       environments,
       pushTarget,
+      focus,
+      ordered,
+      through,
       prefs,
       savePrefs,
+      githubApp,
+      sshRepository,
       awsProgress,
-      repoProgress,
       wizard,
       showing,
       showOn,

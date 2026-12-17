@@ -20,7 +20,7 @@ describe("mock walkthrough scenarios", () => {
   it.each([
     ["empty", "aws"],
     ["step1", "aws"],
-    ["step2", "repo"],
+    ["step2", "github"],
     ["step3", "environment"],
     ["step4", "push"],
     ["step5", "deploy"],
@@ -33,6 +33,13 @@ describe("mock walkthrough scenarios", () => {
       ),
       http.get("*/cloud-credentials", () =>
         HttpResponse.json({ credentials: seed.credentials }),
+      ),
+      http.get("*/github/installations", () =>
+        HttpResponse.json({
+          installations: seed.github
+            ? [{ id: "inst-1", accountLogin: "acme", revoked: false }]
+            : [],
+        }),
       ),
     );
     render(

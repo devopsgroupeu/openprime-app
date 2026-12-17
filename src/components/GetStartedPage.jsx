@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { useLocation } from "react-router";
-import { ChevronRight } from "lucide-react";
+import { Link, useLocation } from "react-router";
+import { ChevronRight, Plus } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { PageShell } from "@/components/shared/page-shell";
 import { ErrorState } from "@/components/shared/states";
@@ -9,6 +9,11 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { Button } from "@/components/ui/button";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useOnboarding } from "../contexts/OnboardingContext";
@@ -16,12 +21,14 @@ import GuideStepBody from "./onboarding/GuideStepBody";
 import { ProgressRing } from "./onboarding/ProgressRing";
 import { StepIcon } from "./onboarding/StepIcon";
 import {
+  ACCOUNT_STEPS,
+  ENVIRONMENT_STEPS,
   STEPS,
   STEP_ORDER,
   lockedHint,
   stepStatus,
 } from "./onboarding/guideSteps";
-import { GET_STARTED } from "./onboarding/useGuidePoints";
+import { GET_STARTED, WIZARD_CREATE } from "./onboarding/useGuidePoints";
 
 const TOTAL = STEP_ORDER.length;
 
@@ -191,22 +198,25 @@ function StepRow({ step, status, hint, open, onOpenChange, landing }) {
 }
 
 /**
- * The five steps in one card (Langdock's section): "Set up OpenPrime",
- * "N / 5", "N% done" with a small ring, then a row per step. The current
+ * A part of the guide in one card (Langdock's section): its title, "N / M",
+ * "N% done" with a small ring, then a row per step. `header` goes next to
+ * the title (the environment picker), `footer` under the rows. The current
  * step is open on load; when the guide moves on (a step ticks here), the new
  * current step opens too, and so does a step another page sent the user to
- * (a click on a done or locked step, or on step 2, in the sidebar card: the
- * navigation's `state.step`). Other rows open and close on their own. The
- * step sent to is also brought into view with the focus on its row, unless
- * that click started step 2's tour here (the tour scrolls to its point and
- * takes the focus).
+ * (a click on a done or locked step in the sidebar card: the navigation's
+ * `state.step`). Other rows open and close on their own. The step sent to is
+ * also brought into view with the focus on its row.
  */
-function StepsCard({ guide }) {
+function StepsCard({ guide, title, stepIds, header = null, footer = null }) {
   const id = useId();
   const location = useLocation();
-  const { current, doneCount } = guide;
-  const percent = Math.round((doneCount / TOTAL) * 100);
-  const asked = STEP_ORDER.includes(location.state?.step)
+  const current = stepIds.includes(guide.current) ? guide.current : null;
+  const doneCount = guide.steps.filter(
+    (step) => stepIds.includes(step.id) && step.done,
+  ).length;
+  const total = stepIds.length;
+  const percent = Math.round((doneCount / total) * 100);
+  const asked = stepIds.includes(location.state?.step)
     ? location.state.step
     : null;
   const [open, setOpen] = useState(() =>
@@ -214,8 +224,6 @@ function StepsCard({ guide }) {
   );
   const [shown, setShown] = useState(current);
   const [visit, setVisit] = useState(location.key);
-  // The step this visit sent the user to, to bring into view: none when the
-  // click started step 2's tour here.
   const landOn = () =>
     asked && !(guide.showing && guide.showOn === GET_STARTED)
       ? { step: asked, key: location.key }
@@ -240,20 +248,26 @@ function StepsCard({ guide }) {
 
   return (
     <section aria-labelledby={`${id}-title`} className={CARD}>
-      <div className="flex items-center gap-2 border-b px-3.5 py-3">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2 border-b px-3.5 py-3">
         <h2 id={`${id}-title`} className="text-md font-semibold">
-          Set up OpenPrime
+          {title}
         </h2>
         <span className="text-sm text-muted-foreground tabular-nums">
-          {doneCount} / {TOTAL}
+          {doneCount} / {total}
         </span>
+        {header}
         <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
           {percent}% done
-          <ProgressRing done={doneCount} size={16} count={false} />
+          <ProgressRing
+            done={doneCount}
+            total={total}
+            size={16}
+            count={false}
+          />
         </span>
       </div>
       <ol className="divide-y divide-border">
-        {STEP_ORDER.map((step) => (
+        {stepIds.map((step) => (
           <StepRow
             key={step}
             step={step}
@@ -265,11 +279,72 @@ function StepsCard({ guide }) {
           />
         ))}
       </ol>
+      {footer}
     </section>
   );
 }
 
-// Title widths of the five steps at 13 px.
+/**
+ * Which environment the environment steps follow, when there is more than
+ * one: newest first, the ones through (pushed and deployed) marked.
+ */
+function EnvironmentPicker({ guide }) {
+  const id = useId();
+  if (guide.ordered.length < 2) return null;
+  return (
+    <span className="flex items-center gap-2">
+      <label htmlFor={id} className="sr-only">
+        Environment
+      </label>
+      <NativeSelect
+        id={id}
+        size="sm"
+        value={String(guide.focus?.id ?? "")}
+        onChange={(event) => guide.setFocusId(event.target.value)}
+      >
+        {guide.ordered.map((env) => (
+          <NativeSelectOption key={env.id} value={String(env.id)}>
+            {env.name}
+            {guide.through(env) ? " (set up)" : ""}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </span>
+  );
+}
+
+/**
+ * The environment part: one environment at a time, from its form to its
+ * deployment. Once the one followed is through, the next one starts here.
+ */
+function EnvironmentCard({ guide }) {
+  const through = guide.focus && guide.through(guide.focus);
+  return (
+    <StepsCard
+      guide={guide}
+      title={guide.focus ? "Your environment" : "Your first environment"}
+      stepIds={ENVIRONMENT_STEPS}
+      header={<EnvironmentPicker guide={guide} />}
+      footer={
+        through ? (
+          <div className="flex flex-wrap items-center gap-3 border-t px-3.5 py-3 text-sm">
+            <p className="min-w-0 flex-1 text-muted-foreground">
+              {guide.focus.name} is set up. The next environment starts here
+              too.
+            </p>
+            <Button asChild>
+              <Link to={WIZARD_CREATE}>
+                <Plus aria-hidden />
+                Create another environment
+              </Link>
+            </Button>
+          </div>
+        ) : null
+      }
+    />
+  );
+}
+
 const TITLE_BARS = ["w-40", "w-58", "w-40", "w-52", "w-32"];
 
 /** The card while the guide waits for its data: the page's one busy region. */
@@ -321,7 +396,7 @@ export default function GetStartedPage({ loadError = null, onRetry }) {
       <PageHeader
         title="Get started with OpenPrime"
         documentTitle="Get started"
-        description="Five steps from sign-up to a running environment."
+        description="Connect your accounts once, then take each environment from its form to its deployment."
       />
       {loadError ? (
         <ErrorState
@@ -331,7 +406,14 @@ export default function GetStartedPage({ loadError = null, onRetry }) {
           onRetry={onRetry}
         />
       ) : ready ? (
-        <StepsCard guide={guide} />
+        <div className="flex flex-col gap-4">
+          <StepsCard
+            guide={guide}
+            title="Set up your account"
+            stepIds={ACCOUNT_STEPS}
+          />
+          <EnvironmentCard guide={guide} />
+        </div>
       ) : (
         <StepsCardSkeleton />
       )}

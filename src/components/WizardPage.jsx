@@ -174,16 +174,29 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
   }, [currentStep]);
 
   useEffect(() => {
-    if (!focusTarget) return;
-    const field =
-      focusTarget.selector &&
-      scrollerRef.current?.querySelector(focusTarget.selector);
-    if (field) {
+    if (!focusTarget) return undefined;
+    if (!focusTarget.selector) {
+      headingRef.current?.focus({ preventScroll: true });
+      return undefined;
+    }
+    const focusField = () => {
+      const field = scrollerRef.current?.querySelector(focusTarget.selector);
+      if (!field) return false;
       field.scrollIntoView({ block: "center" });
       field.focus({ preventScroll: true });
-    } else if (!focusTarget.selector) {
-      headingRef.current?.focus({ preventScroll: true });
-    }
+      return true;
+    };
+    if (focusField() || !scrollerRef.current) return undefined;
+    // The repository picker renders once GitHub has answered: wait for it.
+    const observer = new MutationObserver(() => {
+      if (focusField()) observer.disconnect();
+    });
+    observer.observe(scrollerRef.current, { childList: true, subtree: true });
+    const stop = setTimeout(() => observer.disconnect(), 5000);
+    return () => {
+      observer.disconnect();
+      clearTimeout(stop);
+    };
   }, [focusTarget]);
 
   // Load environment for edit mode. Editing opens on step 2 because that is
@@ -295,6 +308,7 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
   }));
   const totalSteps = steps.length;
   const currentId = activeIds[currentStep - 1] || "basic";
+  // The deploy key of an SSH repository (no GitHub App, or another Git host).
   const sshKeys = useSshKeyGeneration({
     newEnv,
     setNewEnv,
@@ -304,9 +318,8 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
 
   // Setup guide (OP-283). Opened while the guide is at "Describe your
   // environment", the wizard fills in what a new user cannot be expected to
-  // know: the state storage section is switched on, the repository section too
-  // with the address given in the guide's step 2, and the deploy key generated
-  // in the browser, so the user clicks one button and copies one key. It also
+  // know: the state storage section is switched on, and the repository section
+  // too, where the user connects GitHub and picks a repository. It also
   // tells the guide how far the form is, so the guide can point at the next
   // field.
   const guide = useOnboarding();
@@ -315,30 +328,22 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
   const guided =
     !isEditMode &&
     Boolean(guide?.active) &&
-    ["aws", "repo", "environment"].includes(guide.current);
+    ["aws", "github", "environment"].includes(guide.current);
   const setGuideWizard = guide?.setWizard;
-  const savedRepoUrl = guide?.repoUrl || "";
   const prefilled = useRef(false);
-  // The generated key the prefill asked for, until the key state takes it.
-  const wantAutomaticKey = useRef(false);
   useEffect(() => {
     if (!guided || !newEnv || prefilled.current) return;
     prefilled.current = true;
-    const git = newEnv.gitRepository;
-    if (!git?.enabled || (!git.url && savedRepoUrl)) {
+    if (!newEnv.gitRepository?.enabled) {
       setNewEnv((prev) => ({
         ...prev,
         gitRepository: {
           ...prev.gitRepository,
           enabled: true,
-          // The address pasted into the guide in step 2.
-          url: prev.gitRepository?.url || savedRepoUrl,
           branch: prev.gitRepository?.branch || "main",
-          sshKey: prev.gitRepository?.sshKey || "",
         },
       }));
     }
-    if (!git?.sshKey) wantAutomaticKey.current = true;
     // The pipeline needs remote state; the user only has to click Create.
     if (!newEnv.terraformBackend?.enabled) {
       setNewEnv((prev) => ({
@@ -353,21 +358,6 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
     }
     // Once per wizard visit and again after Start over (the ref).
   }, [guided, newEnv]);
-  // Start over resets the key state (to "Paste existing key", no key) in the
-  // render that repeats the prefill, so that render's sshKeys may still be
-  // the discarded one: wait until it is in manual without a key pair. sshKeys
-  // is a new object every render, so this effect has no dependencies.
-  useEffect(() => {
-    if (
-      !wantAutomaticKey.current ||
-      sshKeys.mode === "automatic" ||
-      sshKeys.pair
-    )
-      return;
-    wantAutomaticKey.current = false;
-    sshKeys.setMode("automatic");
-  });
-
   // Editing an environment that has a deploy key: open the key on "Generate
   // in browser", which says a key is configured and offers a replacement.
   // "Paste existing key" would show an empty field, which reads as if the key
@@ -385,8 +375,6 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
   const repoUrl = newEnv?.gitRepository?.enabled
     ? newEnv.gitRepository.url || ""
     : "";
-  const keyEntered =
-    sshKeys.mode === "manual" && Boolean(newEnv?.gitRepository?.sshKey);
   const backendReady = Boolean(
     newEnv?.terraformBackend?.enabled &&
     newEnv.terraformBackend.bucketName?.trim(),
@@ -400,7 +388,6 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
       partTitle: activeTitle,
       name: newEnv.name,
       repoUrl,
-      keyEntered,
       backendReady,
     }));
   }, [
@@ -411,7 +398,6 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
     activeTitle,
     newEnv?.name,
     repoUrl,
-    keyEntered,
     backendReady,
   ]);
   useEffect(() => () => setGuideWizard?.(null), [setGuideWizard]);
@@ -547,7 +533,7 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
       return;
     }
     // A draft exists once a change was saved, or when one was restored. It
-    // never stores the deploy key.
+    // never stores an SSH deploy key.
     if (savedAt || draftRestored)
       info(
         newEnv.gitRepository?.sshKey?.trim()
@@ -559,14 +545,10 @@ const WizardPage = ({ onCreateEnvironment, onUpdateEnvironment }) => {
 
   // Drops the restored draft for an empty wizard. A draft with enabled
   // services is asked about first. In the setup guide the empty wizard is
-  // prefilled again, and the guide forgets the discarded key was copied and
-  // added on GitHub.
+  // prefilled again.
   const startOver = () => {
     clearDraft(userId);
     prefilled.current = false;
-    setGuideWizard?.(
-      (prev) => prev && { ...prev, keyCopied: false, deployKeysOpened: false },
-    );
     const env = createEmptyEnvironment("aws");
     setNewEnv(env);
     setBlank(comparable(env));

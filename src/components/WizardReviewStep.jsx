@@ -90,6 +90,8 @@ const WizardReviewStep = ({
   const gitUrlSet = Boolean(newEnv.gitRepository?.url?.trim());
   // Switched off, git keeps its fields but is not used: Delivery leaves it out.
   const gitUsed = gitOn && gitUrlSet;
+  // An SSH repository needs its deploy key; the GitHub App pushes without one.
+  const sshRepository = newEnv.gitRepository?.provider !== "github-app";
   const sshKeySet = Boolean(
     newEnv.gitRepository?.sshKey?.trim() ||
     newEnv.gitRepository?.sshKeyConfigured,
@@ -106,10 +108,11 @@ const WizardReviewStep = ({
     gitOn &&
       !gitUrlSet &&
       (needsGitRepo
-        ? "Push to git and Helm charts stay unavailable until you add the repository URL."
-        : "Push to git stays unavailable until you add the repository URL."),
+        ? "Push to git and Helm charts stay unavailable until you add a repository."
+        : "Push to git stays unavailable until you add a repository."),
     gitOn &&
       gitUrlSet &&
+      sshRepository &&
       !sshKeySet &&
       "Push to git stays unavailable until you add a deploy key.",
     newEnv.provider === "aws" &&
@@ -303,9 +306,18 @@ const WizardReviewStep = ({
               <DetailRow label="Branch or revision">
                 <Value mono>{git.branch}</Value>
               </DetailRow>
-              <DetailRow label="Deploy key">
-                <Value>{sshKeySet ? "Set" : ""}</Value>
-              </DetailRow>
+              {sshRepository ? (
+                <DetailRow label="Deploy key">
+                  <Value>{sshKeySet ? "Set" : ""}</Value>
+                </DetailRow>
+              ) : (
+                <DetailRow label="Pipeline secrets">
+                  <Value>
+                    OpenPrime sets them on every push, with this
+                    environment&apos;s AWS key
+                  </Value>
+                </DetailRow>
+              )}
             </>
           ) : null}
           <DetailRow label="State backend bucket">
