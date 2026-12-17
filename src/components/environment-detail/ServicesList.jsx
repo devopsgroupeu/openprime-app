@@ -30,7 +30,7 @@ const SUMMARY_KEYS = {
   rds: ["engine", "instanceClass", "allocatedStorage"],
   aurora: ["engine", "engineVersion", "serverlessv2MaxCapacity"],
   opensearch: ["version", "instanceType", "instanceCount"],
-  elasticache: ["engine", "nodeType", "numCacheNodes"],
+  elasticache: ["engine", "nodeType"],
   msk: ["kafkaVersion", "brokerNodeInstanceType", "numberOfBrokerNodes"],
 };
 
