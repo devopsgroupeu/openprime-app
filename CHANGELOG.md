@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.3](https://github.com/devopsgroupeu/openprime-app/compare/v2.0.2...v2.0.3) (2026-12-17)
+
+### 🏗️ Build System
+
+* **deps:** bump nginx ([#134](https://github.com/devopsgroupeu/openprime-app/issues/134)) ([d2c6e7f](https://github.com/devopsgroupeu/openprime-app/commit/d2c6e7ffb8855c8add933fe4998d0d28bd57fe1e))
+
+## [2.0.2](https://github.com/devopsgroupeu/openprime-app/compare/v2.0.1...v2.0.2) (2026-12-10)
+
+### 🏗️ Build System
+
+* **deps:** bump node ([#132](https://github.com/devopsgroupeu/openprime-app/issues/132)) ([3ef42d3](https://github.com/devopsgroupeu/openprime-app/commit/3ef42d37f1e75c23fd99500aa450a0301d618199))
+
+## [2.0.1](https://github.com/devopsgroupeu/openprime-app/compare/v2.0.0...v2.0.1) (2026-12-10)
+
+### 🐛 Bug Fixes
+
+* **ui:** show an error when aura answers with no text ([#130](https://github.com/devopsgroupeu/openprime-app/issues/130)) ([69741f3](https://github.com/devopsgroupeu/openprime-app/commit/69741f3c26531502fc7f33f8cc3f3d1941f9ec1b))
+
 ## [2.0.0](https://github.com/devopsgroupeu/openprime-app/compare/v1.27.5...v2.0.0) (2026-12-08)
 
 ### ⚠ BREAKING CHANGES
