@@ -220,6 +220,7 @@ export default function GitTab() {
                   <Button
                     variant="ghost"
                     size="sm"
+                    className="bg-destructive/10 text-foreground hover:bg-destructive/15 hover:text-foreground focus-visible:ring-destructive dark:bg-destructive/15 dark:hover:bg-destructive/25 [&_svg]:text-destructive"
                     aria-label={`Disconnect ${installation.accountLogin}`}
                     onClick={() => setToDisconnect(installation)}
                   >

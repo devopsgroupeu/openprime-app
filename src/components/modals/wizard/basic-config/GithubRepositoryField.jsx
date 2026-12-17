@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import { Unplug } from "lucide-react";
 import { useLocation } from "react-router";
 import { gitLogo } from "../../../../config/logos";
 import { ConfirmDestructiveDialog } from "@/components/shared/confirm-destructive-dialog";
@@ -316,8 +317,10 @@ export default function GithubRepositoryField({
             <Button
               variant="ghost"
               size="sm"
+              className="bg-destructive/10 text-foreground hover:bg-destructive/15 hover:text-foreground focus-visible:ring-destructive dark:bg-destructive/15 dark:hover:bg-destructive/25 [&_svg]:text-destructive"
               onClick={() => setConfirmDisconnect(true)}
             >
+              <Unplug aria-hidden />
               Disconnect
             </Button>
           </div>
