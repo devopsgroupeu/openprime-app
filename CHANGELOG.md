@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.1.0](https://github.com/devopsgroupeu/openprime-app/compare/v2.0.3...v2.1.0) (2026-12-17)
+
+### 🚀 Features
+
+* **wizard:** pick the git repository through the github app ([#131](https://github.com/devopsgroupeu/openprime-app/issues/131)) ([5382e53](https://github.com/devopsgroupeu/openprime-app/commit/5382e537b0176b18b36fc461f9a98df3ea66576e))
+
 ## [2.0.3](https://github.com/devopsgroupeu/openprime-app/compare/v2.0.2...v2.0.3) (2026-12-17)
 
 ### 🏗️ Build System
