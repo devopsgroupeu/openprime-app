@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, GitBranch, Plus, Unplug } from "lucide-react";
+import { ExternalLink, GitBranch, Plus, RefreshCw, Unplug } from "lucide-react";
 
 import { gitLogo } from "../../config/logos";
 import {
   githubStatus,
   listInstallations,
+  openInstallPage,
   removeInstallation,
   startConnect,
-  startInstall,
 } from "../../services/githubService";
+import { Callout } from "@/components/shared/callout";
 import { ConfirmDestructiveDialog } from "@/components/shared/confirm-destructive-dialog";
 import { LogoTile } from "@/components/shared/logo-tile";
 import {
@@ -23,13 +24,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { serverMessage } from "@/lib/describe-error";
 
-// GitHub comes back here after Connect and Add account.
+// GitHub comes back here after Connect and Refresh accounts.
 const RETURN_TO = "/settings/git";
 
 /**
  * The GitHub accounts OpenPrime uses through the GitHub App: add one (GitHub's
- * install page), open one's settings on GitHub, or disconnect one. Without
- * the App, environments push over SSH and there is nothing to manage here.
+ * install page in a new tab, then Refresh accounts), open one's settings on
+ * GitHub, or disconnect one. Without the App, environments push over SSH and
+ * there is nothing to manage here.
  */
 export default function GitTab() {
   const [enabled, setEnabled] = useState(null);
@@ -39,6 +41,7 @@ export default function GitTab() {
   const [leaving, setLeaving] = useState(false);
   const [toDisconnect, setToDisconnect] = useState(null);
   const [disconnected, setDisconnected] = useState(null);
+  const [installOpened, setInstallOpened] = useState(false);
 
   const load = () => {
     setLoadError(null);
@@ -63,6 +66,16 @@ export default function GitTab() {
       await start(RETURN_TO);
     } catch (err) {
       setLeaving(false);
+      setActionError(serverMessage(err));
+    }
+  };
+
+  const addAccount = async () => {
+    setActionError(null);
+    try {
+      await openInstallPage();
+      setInstallOpened(true);
+    } catch (err) {
       setActionError(serverMessage(err));
     }
   };
@@ -119,8 +132,8 @@ export default function GitTab() {
   }
 
   const addButton = (
-    <Button onClick={leaveFor(startInstall)} disabled={leaving}>
-      {leaving ? <Spinner aria-hidden /> : <Plus aria-hidden />}
+    <Button onClick={addAccount} disabled={leaving}>
+      <Plus aria-hidden />
       Add account
     </Button>
   );
@@ -131,6 +144,28 @@ export default function GitTab() {
       description="OpenPrime creates repositories, pushes the generated code and runs deployments in these accounts."
       action={installations.length > 0 ? addButton : null}
     >
+      {installOpened ? (
+        <div role="status">
+          <Callout
+            title="GitHub opened in a new tab."
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={leaveFor(startConnect)}
+                disabled={leaving}
+              >
+                {leaving ? <Spinner aria-hidden /> : <RefreshCw aria-hidden />}
+                Refresh accounts
+              </Button>
+            }
+          >
+            Pick the account and its repositories there, then click Refresh
+            accounts. It opens GitHub for a moment and brings you back here with
+            the new account.
+          </Callout>
+        </div>
+      ) : null}
       {disconnected ? (
         <p role="status" className="text-sm text-muted-foreground">
           Disconnected {disconnected.login}. The App is still installed there:{" "}
@@ -234,9 +269,7 @@ export default function GitTab() {
         </SettingsRowGroup>
       )}
       <p className="text-xs text-muted-foreground">
-        Add account opens GitHub, where you pick an account that does not have
-        the App yet. To change which repositories an account shares, use Manage
-        on GitHub.
+        To change which repositories an account shares, use Manage on GitHub.
       </p>
       <ConfirmDestructiveDialog
         open={Boolean(toDisconnect)}

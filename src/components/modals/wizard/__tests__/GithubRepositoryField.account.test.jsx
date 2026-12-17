@@ -4,11 +4,15 @@ import { useState } from "react";
 import { MemoryRouter } from "react-router";
 import { server } from "../../../../mocks/server";
 import GithubRepositoryField from "../basic-config/GithubRepositoryField";
-import { startInstall } from "../../../../services/githubService";
+import {
+  openInstallPage,
+  startConnect,
+} from "../../../../services/githubService";
 
 vi.mock("../../../../services/githubService", async (importOriginal) => ({
   ...(await importOriginal()),
-  startInstall: vi.fn(() => new Promise(() => {})),
+  openInstallPage: vi.fn(() => Promise.resolve()),
+  startConnect: vi.fn(() => new Promise(() => {})),
 }));
 
 const account = (id, accountLogin) => ({
@@ -51,7 +55,8 @@ const renderField = (initial = picked, props = {}) =>
 
 describe("GithubRepositoryField accounts", () => {
   beforeEach(() => {
-    vi.mocked(startInstall).mockClear();
+    vi.mocked(openInstallPage).mockClear();
+    vi.mocked(startConnect).mockClear();
   });
 
   it("shows the connected account with Add account and Disconnect", async () => {
@@ -65,10 +70,14 @@ describe("GithubRepositoryField accounts", () => {
     ).toBeInTheDocument();
   });
 
-  it("leaves for GitHub's install page from Add account and comes back here", async () => {
+  it("opens GitHub in a new tab from Add account, then refreshes the accounts here", async () => {
     renderField(picked, { isEditMode: true });
     fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
-    expect(startInstall).toHaveBeenCalledWith("/environments/env-1/edit");
+    expect(openInstallPage).toHaveBeenCalled();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Refresh accounts" }),
+    );
+    expect(startConnect).toHaveBeenCalledWith("/environments/env-1/edit");
     expect(
       screen.getByText(/This leaves the page: save your other changes first\./),
     ).toBeInTheDocument();

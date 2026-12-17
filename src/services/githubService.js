@@ -54,17 +54,25 @@ export async function startConnect(returnTo) {
   window.location.assign(url);
 }
 
-// Install the App on one more GitHub account. GitHub's install page lists the
-// user's accounts; one that already has the App opens its settings instead
-// and does not come back.
-export async function startInstall(returnTo) {
-  const { url } = await authService.get("/github/install-url");
+// Install the App on one more GitHub account, in a new tab: GitHub's install
+// page lists the user's accounts, and for one that already has the App it
+// opens that installation's settings, which never come back here. OpenPrime
+// stays open and picks the account up with Refresh accounts (startConnect).
+// The tab opens before the request so a popup blocker lets it through.
+export async function openInstallPage() {
+  const tab = window.open("", "_blank");
   try {
-    sessionStorage.setItem(RETURN_TO_KEY, returnTo);
-  } catch {
-    /* private mode: the callback returns to the wizard */
+    const { url } = await authService.get("/github/install-url");
+    if (tab) {
+      tab.opener = null;
+      tab.location.href = url;
+    } else {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  } catch (error) {
+    tab?.close();
+    throw error;
   }
-  window.location.assign(url);
 }
 
 export function takeReturnTo() {

@@ -1,17 +1,19 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { server } from "../../../mocks/server";
-import { startInstall } from "../../../services/githubService";
+import { openInstallPage, startConnect } from "../../../services/githubService";
 import GitTab from "../GitTab";
 
 vi.mock("../../../services/githubService", async (importOriginal) => ({
   ...(await importOriginal()),
-  startInstall: vi.fn(() => new Promise(() => {})),
+  openInstallPage: vi.fn(() => Promise.resolve()),
+  startConnect: vi.fn(() => new Promise(() => {})),
 }));
 
 describe("GitTab", () => {
   beforeEach(() => {
-    vi.mocked(startInstall).mockClear();
+    vi.mocked(openInstallPage).mockClear();
+    vi.mocked(startConnect).mockClear();
   });
 
   it("lists the connected GitHub accounts with a link to their settings", async () => {
@@ -26,10 +28,28 @@ describe("GitTab", () => {
     ).toHaveAttribute("href", "https://github.com/settings/installations/4242");
   });
 
-  it("adds an account through GitHub and comes back to this tab", async () => {
+  // Found 2026-12-17: GitHub's install page for an account that already had
+  // the App opened its settings and never came back to OpenPrime.
+  it("opens GitHub in a new tab, then refreshes the accounts by signing in again", async () => {
     render(<GitTab />);
     fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
-    expect(startInstall).toHaveBeenCalledWith("/settings/git");
+    expect(openInstallPage).toHaveBeenCalled();
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "GitHub opened in a new tab.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Refresh accounts" }));
+    expect(startConnect).toHaveBeenCalledWith("/settings/git");
+  });
+
+  it("says why GitHub's install page did not open", async () => {
+    vi.mocked(openInstallPage).mockRejectedValueOnce({
+      message: "GitHub App is not configured",
+    });
+    render(<GitTab />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "GitHub App is not configured",
+    );
   });
 
   it("disconnects an account after confirming and points to GitHub to uninstall", async () => {

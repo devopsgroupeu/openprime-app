@@ -1,7 +1,8 @@
 import { useEffect, useId, useState } from "react";
-import { Unplug } from "lucide-react";
+import { RefreshCw, Unplug } from "lucide-react";
 import { useLocation } from "react-router";
 import { gitLogo } from "../../../../config/logos";
+import { Callout } from "@/components/shared/callout";
 import { ConfirmDestructiveDialog } from "@/components/shared/confirm-destructive-dialog";
 import { LogoTile } from "@/components/shared/logo-tile";
 import { SettingsRow } from "@/components/shared/settings";
@@ -19,10 +20,10 @@ import {
   githubStatus,
   listInstallations,
   listRepositories,
+  openInstallPage,
   removeInstallation,
   sshAddress,
   startConnect,
-  startInstall,
 } from "../../../../services/githubService";
 import { FieldControl, invalidProps } from "./FieldControl";
 
@@ -40,7 +41,7 @@ const repoKey = (repo) => `${repo.owner}/${repo.name}`;
  * "wizard-repo": the Connect button, or the picker once connected. Editing,
  * there is no draft to bring the form back after GitHub: Connect says so.
  * Connected, the account row adds another GitHub account (GitHub's install
- * page) or disconnects the one in use.
+ * page in a new tab, then Refresh accounts) or disconnects the one in use.
  */
 export default function GithubRepositoryField({
   git,
@@ -60,6 +61,7 @@ export default function GithubRepositoryField({
   const [connecting, setConnecting] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const [disconnected, setDisconnected] = useState(null);
+  const [installOpened, setInstallOpened] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -123,8 +125,19 @@ export default function GithubRepositoryField({
       setLoadError(serverMessage(err));
     }
   };
+  // Connect, and Refresh accounts after Add account: GitHub's sign-in comes
+  // straight back and the backend stores every account the App is on.
   const connect = leaveFor(startConnect);
-  const addAccount = leaveFor(startInstall);
+
+  const addAccount = async () => {
+    setLoadError(null);
+    try {
+      await openInstallPage();
+      setInstallOpened(true);
+    } catch (err) {
+      setLoadError(serverMessage(err));
+    }
+  };
 
   // Forget the account in use. Its repository is not picked any more; the
   // next account, if any, takes its place.
@@ -271,9 +284,8 @@ export default function GithubRepositoryField({
         description={
           <>
             {disconnectedNote}
-            {isEditMode
-              ? "Add account installs the App on another GitHub account. This leaves the page: save your other changes first."
-              : "Add account installs the App on another GitHub account; pick one that does not have it yet."}
+            Add account opens GitHub in a new tab to install the App on another
+            account.
           </>
         }
         control={
@@ -305,13 +317,7 @@ export default function GithubRepositoryField({
                 {installation.accountLogin}
               </span>
             )}
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={addAccount}
-              disabled={connecting}
-            >
-              {connecting ? <Spinner aria-hidden /> : null}
+            <Button variant="secondary" size="sm" onClick={addAccount}>
               Add account
             </Button>
             <Button
@@ -326,6 +332,34 @@ export default function GithubRepositoryField({
           </div>
         }
       />
+      {installOpened ? (
+        <div role="status" className="p-3.5">
+          <Callout
+            title="GitHub opened in a new tab."
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={connect}
+                disabled={connecting}
+              >
+                {connecting ? (
+                  <Spinner aria-hidden />
+                ) : (
+                  <RefreshCw aria-hidden />
+                )}
+                Refresh accounts
+              </Button>
+            }
+          >
+            Pick the account there, then click Refresh accounts. It opens GitHub
+            for a moment and brings you back here with the new account.
+            {isEditMode
+              ? " This leaves the page: save your other changes first."
+              : null}
+          </Callout>
+        </div>
+      ) : null}
       <ConfirmDestructiveDialog
         open={confirmDisconnect}
         onOpenChange={setConfirmDisconnect}
