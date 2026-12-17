@@ -1,6 +1,6 @@
 // Settings sections: the settings page, the settings sidebar and the command
 // palette read them from here.
-import { KeyRound, SlidersHorizontal, User } from "lucide-react";
+import { GitBranch, KeyRound, SlidersHorizontal, User } from "lucide-react";
 import { matchPath } from "react-router";
 
 /**
@@ -34,5 +34,11 @@ export const SETTINGS_TABS = [
     icon: KeyRound,
     description:
       "Access keys OpenPrime uses to create the Terraform state bucket in your AWS account.",
+  },
+  {
+    id: "git",
+    label: "Git",
+    icon: GitBranch,
+    description: "The GitHub accounts OpenPrime pushes to and deploys from.",
   },
 ];

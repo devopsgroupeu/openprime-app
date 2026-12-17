@@ -14,6 +14,7 @@ import GuideNextStep from "./onboarding/GuideNextStep";
 import ConfirmDeleteModal from "./modals/ConfirmDeleteModal";
 import AccountTab, { ACCOUNT_FIELDS } from "./settings-page/AccountTab";
 import CloudCredentialsTab from "./settings-page/CloudCredentialsTab";
+import GitTab from "./settings-page/GitTab";
 import PreferencesTab from "./settings-page/PreferencesTab";
 import { PageHeader } from "@/components/shared/page-header";
 import { PageShell } from "@/components/shared/page-shell";
@@ -320,7 +321,13 @@ const SettingsPage = () => {
   }
 
   const onCredentials = activeTab === "cloud-credentials";
-  const status = onCredentials ? credentialsStatus : userStatus;
+  // The Git tab loads its own accounts and shows its own loading and error.
+  const onGit = activeTab === "git";
+  const status = onGit
+    ? "ready"
+    : onCredentials
+      ? credentialsStatus
+      : userStatus;
   const loadError = onCredentials ? loadErrors.credentials : loadErrors.user;
   // The account and preferences drafts live across the tabs; either one
   // shows the save bar, on every tab, and Save sends both. Off the tab with
@@ -381,6 +388,7 @@ const SettingsPage = () => {
                 onPreferenceChange={handlePreferenceChange}
               />
             ) : null}
+            {status === "ready" && onGit ? <GitTab /> : null}
             {/* Step 1 of the setup guide ends here: what comes next. */}
             {status === "ready" && onCredentials ? <GuideNextStep /> : null}
             {status === "ready" && onCredentials ? (
