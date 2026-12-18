@@ -25,9 +25,13 @@ FROM nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e72
 #            CVE-2026-86138..86143, fixed in 2.13.9-r5
 #   libxslt: CVE-2026-9947, CVE-2026-87636, CVE-2026-125350, fixed in 1.1.43-r4
 #   libcrypto3/libssl3: CVE-2026-124709, fixed in 3.5.9-r2
-#   busybox/busybox-binsh/ssl_client: CVE-2026-140044, fixed in 1.37.0-r32
+#   busybox/busybox-binsh/ssl_client: CVE-2026-140044, fixed in 1.37.0-r32;
+#            CVE-2026-124747, fixed in 1.37.0-r35
+# The busybox floor fails the build when Alpine lacks the fix, and changing
+# it is what makes a cached layer rebuild.
 RUN apk upgrade --no-cache libxml2 libxslt libcrypto3 libssl3 \
-    busybox busybox-binsh ssl_client
+ && apk add --no-cache --upgrade "busybox>=1.37.0-r35" \
+    "busybox-binsh>=1.37.0-r35" "ssl_client>=1.37.0-r35"
 
 # Non-root user with a fixed UID/GID 1000, matching runAsUser/fsGroup in the
 # chart (H97). The image's own "nginx" user (uid 101) is left in place but unused.
