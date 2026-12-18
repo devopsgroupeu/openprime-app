@@ -9,10 +9,18 @@ export const RETURN_TO_KEY = "openprime.github.returnTo";
 export const githubStatus = () =>
   authService.get("/github/status").then((res) => Boolean(res?.enabled));
 
-export const listInstallations = () =>
+// The wizard picks from working connections only; Settings > Git also lists
+// revoked ones (uninstalled or suspended on GitHub) so they can be removed.
+export const listInstallations = ({ includeRevoked = false } = {}) =>
   authService
     .get("/github/installations")
-    .then((res) => (res.installations || []).filter((i) => !i.revoked));
+    .then((res) =>
+      (res.installations || []).filter((i) => includeRevoked || !i.revoked),
+    );
+
+// What Disconnect does, for its confirmation in the wizard and in Settings.
+export const DISCONNECT_DESCRIPTION =
+  "OpenPrime stops using this GitHub account right away, for every environment. Environments that push to its repositories need another repository picked. The App stays installed on GitHub until you uninstall it there.";
 
 export const listRepositories = (installationId) =>
   authService

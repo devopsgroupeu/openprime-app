@@ -102,6 +102,50 @@ describe("GitTab", () => {
     expect(screen.getByText("openprime")).toBeInTheDocument();
   });
 
+  // Review 2026-12-18: a revoked connection listed like a working one.
+  it("marks a connection removed on GitHub and still lets it be disconnected", async () => {
+    server.use(
+      http.get("*/github/installations", () =>
+        HttpResponse.json({
+          installations: [
+            {
+              id: "inst-gone",
+              installationId: 7,
+              accountLogin: "old-org",
+              accountType: "Organization",
+              repositorySelection: "selected",
+              githubUserLogin: "demo",
+              revoked: true,
+              settingsUrl:
+                "https://github.com/organizations/old-org/settings/installations/7",
+            },
+          ],
+        }),
+      ),
+    );
+    render(<GitTab />);
+    expect(await screen.findByText("Removed on GitHub")).toBeInTheDocument();
+    expect(
+      screen.getByText(/The App was uninstalled or suspended on GitHub/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Manage old-org on GitHub" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Disconnect old-org" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says Disconnect applies to every environment right away", async () => {
+    render(<GitTab />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Disconnect openprime" }),
+    );
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+      "OpenPrime stops using this GitHub account right away, for every environment.",
+    );
+  });
+
   it("says environments use SSH keys when the GitHub App is not set up", async () => {
     server.use(
       http.get("*/github/status", () => HttpResponse.json({ enabled: false })),

@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { serverMessage } from "@/lib/describe-error";
 import {
+  DISCONNECT_DESCRIPTION,
   createRepository,
   githubStatus,
   listInstallations,
@@ -364,7 +365,11 @@ export default function GithubRepositoryField({
         open={confirmDisconnect}
         onOpenChange={setConfirmDisconnect}
         title={`Disconnect ${installation.accountLogin}?`}
-        description={`OpenPrime stops using this GitHub account and its repository is no longer picked. The App stays installed on GitHub until you uninstall it there.`}
+        description={
+          isEditMode
+            ? `${DISCONNECT_DESCRIPTION} Cancelling this edit does not bring it back.`
+            : DISCONNECT_DESCRIPTION
+        }
         confirmLabel="Disconnect"
         onConfirm={disconnect}
       />

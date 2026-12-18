@@ -1,6 +1,10 @@
 import { http, HttpResponse } from "msw";
 import { server } from "../../mocks/server";
-import { RETURN_TO_KEY, openInstallPage } from "../githubService";
+import {
+  RETURN_TO_KEY,
+  listInstallations,
+  openInstallPage,
+} from "../githubService";
 
 const INSTALL_URL =
   "https://github.com/apps/openprime-app/installations/new?state=s1";
@@ -57,5 +61,30 @@ describe("openInstallPage", () => {
     await expect(openInstallPage("/settings/git")).rejects.toBeTruthy();
     expect(tab.close).toHaveBeenCalled();
     expect(tab.location.href).toBe("");
+  });
+});
+
+describe("listInstallations", () => {
+  beforeEach(() => {
+    server.use(
+      http.get("*/github/installations", () =>
+        HttpResponse.json({
+          installations: [
+            { id: "a", revoked: false },
+            { id: "b", revoked: true },
+          ],
+        }),
+      ),
+    );
+  });
+
+  it("leaves out revoked connections by default", async () => {
+    expect((await listInstallations()).map((i) => i.id)).toEqual(["a"]);
+  });
+
+  it("keeps them when asked", async () => {
+    expect(
+      (await listInstallations({ includeRevoked: true })).map((i) => i.id),
+    ).toEqual(["a", "b"]);
   });
 });

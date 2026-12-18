@@ -111,6 +111,20 @@ describe("GithubRepositoryField accounts", () => {
     ).toHaveAttribute("href", "https://github.com/settings/installations/4242");
   });
 
+  // Review 2026-12-18: the dialog said only that the repository is unpicked,
+  // while Disconnect removes the connection for every environment at once.
+  it("says, when editing, that Disconnect applies to every environment and is not undone by Cancel", async () => {
+    renderField(picked, { isEditMode: true });
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent(
+      "OpenPrime stops using this GitHub account right away, for every environment.",
+    );
+    expect(dialog).toHaveTextContent(
+      "Cancelling this edit does not bring it back.",
+    );
+  });
+
   it("moves to the next account when one of two is disconnected", async () => {
     server.use(
       http.get("*/github/installations", () =>

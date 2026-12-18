@@ -1,8 +1,16 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, GitBranch, Plus, RefreshCw, Unplug } from "lucide-react";
+import {
+  ExternalLink,
+  GitBranch,
+  Plus,
+  RefreshCw,
+  TriangleAlert,
+  Unplug,
+} from "lucide-react";
 
 import { gitLogo } from "../../config/logos";
 import {
+  DISCONNECT_DESCRIPTION,
   githubStatus,
   listInstallations,
   openInstallPage,
@@ -49,7 +57,7 @@ export default function GitTab() {
     return githubStatus()
       .then((on) => {
         setEnabled(on);
-        return on ? listInstallations() : [];
+        return on ? listInstallations({ includeRevoked: true }) : [];
       })
       .then(setInstallations)
       .catch((err) => setLoadError(err));
@@ -225,21 +233,31 @@ export default function GitTab() {
                       ? "Organization"
                       : "Personal"}
                   </Badge>
+                  {installation.revoked ? (
+                    <Badge variant="attention">
+                      <TriangleAlert aria-hidden />
+                      Removed on GitHub
+                    </Badge>
+                  ) : null}
                 </span>
               }
-              description={[
-                installation.repositorySelection === "all"
-                  ? "All repositories"
-                  : "Selected repositories",
-                installation.githubUserLogin
-                  ? `connected by ${installation.githubUserLogin}`
-                  : null,
-              ]
-                .filter(Boolean)
-                .join(", ")}
+              description={
+                installation.revoked
+                  ? "The App was uninstalled or suspended on GitHub, so OpenPrime cannot use this account. Disconnect it, or add the account again."
+                  : [
+                      installation.repositorySelection === "all"
+                        ? "All repositories"
+                        : "Selected repositories",
+                      installation.githubUserLogin
+                        ? `connected by ${installation.githubUserLogin}`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")
+              }
               control={
                 <div className="flex items-center gap-1">
-                  {installation.settingsUrl ? (
+                  {installation.settingsUrl && !installation.revoked ? (
                     <Button variant="secondary" size="sm" asChild>
                       <a
                         href={installation.settingsUrl}
@@ -275,7 +293,7 @@ export default function GitTab() {
         open={Boolean(toDisconnect)}
         onOpenChange={(open) => !open && setToDisconnect(null)}
         title={`Disconnect ${toDisconnect?.accountLogin ?? ""}?`}
-        description="OpenPrime stops using this GitHub account. Environments that push to its repositories need another repository picked. The App stays installed on GitHub until you uninstall it there."
+        description={DISCONNECT_DESCRIPTION}
         confirmLabel="Disconnect"
         onConfirm={disconnect}
       />
