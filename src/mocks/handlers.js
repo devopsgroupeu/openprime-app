@@ -243,6 +243,16 @@ export const handlers = [
         walkthrough && !walkthrough.github ? [] : [mockInstallation],
     }),
   ),
+  // Add account: GitHub's install page, which comes back like Connect.
+  http.get("*/github/install-url", () =>
+    HttpResponse.json({
+      url: "/github/callback?code=mock-code&state=mock-state&installation_id=4242&setup_action=install",
+      state: "mock-state",
+    }),
+  ),
+  http.delete("*/github/installations/:id", () =>
+    HttpResponse.json({ settingsUrl: mockInstallation.settingsUrl }),
+  ),
   http.get("*/github/installations/:id/repositories", () =>
     HttpResponse.json({ repositories: mockRepositories }),
   ),

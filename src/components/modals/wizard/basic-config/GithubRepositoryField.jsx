@@ -1,6 +1,9 @@
 import { useEffect, useId, useState } from "react";
+import { RefreshCw, Unplug } from "lucide-react";
 import { useLocation } from "react-router";
 import { gitLogo } from "../../../../config/logos";
+import { Callout } from "@/components/shared/callout";
+import { ConfirmDestructiveDialog } from "@/components/shared/confirm-destructive-dialog";
 import { LogoTile } from "@/components/shared/logo-tile";
 import { SettingsRow } from "@/components/shared/settings";
 import { Button } from "@/components/ui/button";
@@ -13,10 +16,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { serverMessage } from "@/lib/describe-error";
 import {
+  DISCONNECT_DESCRIPTION,
   createRepository,
   githubStatus,
   listInstallations,
   listRepositories,
+  openInstallPage,
+  removeInstallation,
   sshAddress,
   startConnect,
 } from "../../../../services/githubService";
@@ -35,6 +41,8 @@ const repoKey = (repo) => `${repo.owner}/${repo.name}`;
  * `onPick` merges the picked repository into it. The setup guide rings
  * "wizard-repo": the Connect button, or the picker once connected. Editing,
  * there is no draft to bring the form back after GitHub: Connect says so.
+ * Connected, the account row adds another GitHub account (GitHub's install
+ * page in a new tab, then Refresh accounts) or disconnects the one in use.
  */
 export default function GithubRepositoryField({
   git,
@@ -52,6 +60,9 @@ export default function GithubRepositoryField({
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState(null);
   const [connecting, setConnecting] = useState(false);
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const [disconnected, setDisconnected] = useState(null);
+  const [installOpened, setInstallOpened] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -104,17 +115,74 @@ export default function GithubRepositoryField({
       url: sshAddress(repo.owner, repo.name),
     });
 
-  const connect = async () => {
+  // Leave for GitHub and come back to this wizard; in create mode the draft
+  // brings back what was filled in.
+  const leaveFor = (start) => async () => {
     setConnecting(true);
     try {
-      // Back to this wizard; in create mode the draft brings back what was
-      // filled in.
-      await startConnect(`${pathname}${search}`);
+      await start(`${pathname}${search}`);
     } catch (err) {
       setConnecting(false);
       setLoadError(serverMessage(err));
     }
   };
+  // Connect, and Refresh accounts after Add account: GitHub's sign-in comes
+  // straight back and the backend stores every account the App is on.
+  const connect = leaveFor(startConnect);
+
+  const addAccount = async () => {
+    setLoadError(null);
+    try {
+      await openInstallPage(`${pathname}${search}`);
+      setInstallOpened(true);
+    } catch (err) {
+      setLoadError(serverMessage(err));
+    }
+  };
+
+  // Forget the account in use. Its repository is not picked any more; the
+  // next account, if any, takes its place.
+  const disconnect = async () => {
+    try {
+      const res = await removeInstallation(installation.id);
+      const rest = installations.filter((i) => i.id !== installation.id);
+      setInstallations(rest);
+      setDisconnected({
+        login: installation.accountLogin,
+        settingsUrl: res?.settingsUrl || installation.settingsUrl,
+      });
+      if (git?.provider === "github-app") {
+        onPick({
+          provider: "github-app",
+          installationId: rest[0]?.id || "",
+          owner: "",
+          name: "",
+          url: "",
+        });
+      }
+    } catch (err) {
+      setLoadError(serverMessage(err));
+    }
+  };
+
+  const disconnectedNote = disconnected && (
+    <>
+      Disconnected {disconnected.login}. The App is still installed there:{" "}
+      {disconnected.settingsUrl ? (
+        <a
+          href={disconnected.settingsUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="underline underline-offset-2"
+        >
+          uninstall it on GitHub
+        </a>
+      ) : (
+        "uninstall it on GitHub"
+      )}
+      .{" "}
+    </>
+  );
 
   const create = async () => {
     const name = newName.trim();
@@ -162,9 +230,12 @@ export default function GithubRepositoryField({
       <SettingsRow
         title="Repository"
         description={
-          isEditMode
-            ? "Connect GitHub and choose which repositories OpenPrime may use. This leaves the page: save your other changes first."
-            : "Connect GitHub and choose which repositories OpenPrime may use. You come back here afterwards."
+          <>
+            {disconnectedNote}
+            {isEditMode
+              ? "Connect GitHub and choose which repositories OpenPrime may use. This leaves the page: save your other changes first."
+              : "Connect GitHub and choose which repositories OpenPrime may use. You come back here afterwards."}
+          </>
         }
         control={
           <FieldControl id={`${id}-connect`} error={error || loadError}>
@@ -208,35 +279,100 @@ export default function GithubRepositoryField({
 
   return (
     <>
-      {installations.length > 1 && (
-        <SettingsRow
-          title="GitHub account"
-          controlId={`${id}-account`}
-          control={
-            <div className={`w-full sm:w-72 ${FULL_WIDTH_SELECT}`}>
-              <NativeSelect
-                id={`${id}-account`}
-                value={installationId}
-                onChange={(e) =>
-                  onPick({
-                    provider: "github-app",
-                    installationId: e.target.value,
-                    owner: "",
-                    name: "",
-                    url: "",
-                  })
-                }
+      <SettingsRow
+        title="GitHub account"
+        controlId={installations.length > 1 ? `${id}-account` : undefined}
+        description={
+          <>
+            {disconnectedNote}
+            Add account opens GitHub in a new tab to install the App on another
+            account.
+          </>
+        }
+        control={
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            {installations.length > 1 ? (
+              <div className={`w-full sm:w-48 ${FULL_WIDTH_SELECT}`}>
+                <NativeSelect
+                  id={`${id}-account`}
+                  value={installationId}
+                  onChange={(e) =>
+                    onPick({
+                      provider: "github-app",
+                      installationId: e.target.value,
+                      owner: "",
+                      name: "",
+                      url: "",
+                    })
+                  }
+                >
+                  {installations.map((i) => (
+                    <NativeSelectOption key={i.id} value={i.id}>
+                      {i.accountLogin}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </div>
+            ) : (
+              <span className="font-mono text-sm">
+                {installation.accountLogin}
+              </span>
+            )}
+            <Button variant="secondary" size="sm" onClick={addAccount}>
+              Add account
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="bg-destructive/10 text-foreground hover:bg-destructive/15 hover:text-foreground focus-visible:ring-destructive dark:bg-destructive/15 dark:hover:bg-destructive/25 [&_svg]:text-destructive"
+              onClick={() => setConfirmDisconnect(true)}
+            >
+              <Unplug aria-hidden />
+              Disconnect
+            </Button>
+          </div>
+        }
+      />
+      {installOpened ? (
+        <div role="status" className="p-3.5">
+          <Callout
+            title="GitHub opened in a new tab."
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={connect}
+                disabled={connecting}
               >
-                {installations.map((i) => (
-                  <NativeSelectOption key={i.id} value={i.id}>
-                    {i.accountLogin}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </div>
-          }
-        />
-      )}
+                {connecting ? (
+                  <Spinner aria-hidden />
+                ) : (
+                  <RefreshCw aria-hidden />
+                )}
+                Refresh accounts
+              </Button>
+            }
+          >
+            Pick the account there, then click Refresh accounts. It opens GitHub
+            for a moment and brings you back here with the new account.
+            {isEditMode
+              ? " This leaves the page: save your other changes first."
+              : null}
+          </Callout>
+        </div>
+      ) : null}
+      <ConfirmDestructiveDialog
+        open={confirmDisconnect}
+        onOpenChange={setConfirmDisconnect}
+        title={`Disconnect ${installation.accountLogin}?`}
+        description={
+          isEditMode
+            ? `${DISCONNECT_DESCRIPTION} Cancelling this edit does not bring it back.`
+            : DISCONNECT_DESCRIPTION
+        }
+        confirmLabel="Disconnect"
+        onConfirm={disconnect}
+      />
       <SettingsRow
         title="Repository"
         controlId={`${id}-repo`}

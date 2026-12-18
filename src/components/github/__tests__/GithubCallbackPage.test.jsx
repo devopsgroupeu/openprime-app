@@ -3,7 +3,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { http, HttpResponse } from "msw";
 import { vi } from "vitest";
 import { server } from "../../../mocks/server";
-import { RETURN_TO_KEY } from "../../../services/githubService";
+import { RETURN_TO_KEY, startConnect } from "../../../services/githubService";
 import GithubCallbackPage from "../GithubCallbackPage";
 import { OnboardingProvider } from "../../../contexts/OnboardingContext";
 
@@ -23,8 +23,16 @@ const renderAt = (url) =>
     </MemoryRouter>,
   );
 
+vi.mock("../../../services/githubService", async (importOriginal) => ({
+  ...(await importOriginal()),
+  startConnect: vi.fn(() => new Promise(() => {})),
+}));
+
 describe("GithubCallbackPage", () => {
-  beforeEach(() => sessionStorage.clear());
+  beforeEach(() => {
+    sessionStorage.clear();
+    vi.mocked(startConnect).mockClear();
+  });
 
   it("sends the code and state, then goes back to the wizard", async () => {
     sessionStorage.setItem(RETURN_TO_KEY, "/environments/create");
@@ -52,6 +60,41 @@ describe("GithubCallbackPage", () => {
     });
   });
 
+  // Found 2026-12-17: Add account on an account that already had the App
+  // came back from its settings without a code and added nothing.
+  it.each(["update", "install"])(
+    "signs in again when the install page comes back without a code (%s)",
+    async (setupAction) => {
+      sessionStorage.setItem(RETURN_TO_KEY, "/settings/git");
+      const connect = vi.fn();
+      server.use(
+        http.post("*/github/connect", () => {
+          connect();
+          return HttpResponse.json({});
+        }),
+      );
+      renderAt(
+        `/github/callback?installation_id=42&setup_action=${setupAction}`,
+      );
+
+      await waitFor(() =>
+        expect(startConnect).toHaveBeenCalledWith("/settings/git"),
+      );
+      expect(connect).not.toHaveBeenCalled();
+    },
+  );
+
+  it("goes back to the wizard when signing in again fails to start", async () => {
+    vi.mocked(startConnect).mockRejectedValueOnce(new Error("offline"));
+    renderAt("/github/callback?installation_id=42&setup_action=update");
+
+    await waitFor(() =>
+      expect(screen.getByTestId("location")).toHaveTextContent(
+        "/environments/create",
+      ),
+    );
+  });
+
   it("goes back without connecting when GitHub sent no code", async () => {
     const connect = vi.fn();
     server.use(
@@ -60,7 +103,7 @@ describe("GithubCallbackPage", () => {
         return HttpResponse.json({});
       }),
     );
-    renderAt("/github/callback?installation_id=42&setup_action=update");
+    renderAt("/github/callback?github_error=access_denied");
 
     await waitFor(() =>
       expect(screen.getByTestId("location")).toHaveTextContent(
@@ -68,6 +111,7 @@ describe("GithubCallbackPage", () => {
       ),
     );
     expect(connect).not.toHaveBeenCalled();
+    expect(startConnect).not.toHaveBeenCalled();
   });
 
   it("says why when the connection fails", async () => {

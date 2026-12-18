@@ -10,6 +10,7 @@ import { useOnboarding } from "../../contexts/OnboardingContext";
 import {
   RETURN_TO_KEY,
   connectGithub,
+  startConnect,
   takeReturnTo,
 } from "../../services/githubService";
 
@@ -44,8 +45,17 @@ export default function GithubCallbackPage() {
       return;
     }
 
-    // Back from GitHub without a code (installation settings saved, or the
-    // user cancelled): nothing to connect.
+    // Back from GitHub's install page without a code: the App was installed
+    // on, or changed for, an account that already had it (Add account), and
+    // GitHub only sends a code from its sign-in. Signing in again comes
+    // straight back with one, and connecting with it stores every account.
+    const setupAction = params.get("setup_action");
+    if ((!code || !state) && ["install", "update"].includes(setupAction)) {
+      startConnect(returnTo).catch(() => navigate(returnTo, { replace: true }));
+      return;
+    }
+
+    // Back without a code otherwise (the user cancelled): nothing to connect.
     if (!code || !state) {
       navigate(returnTo, { replace: true });
       return;
