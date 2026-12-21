@@ -257,7 +257,7 @@
           "path": "services.vpc.enableFlowLogs",
           "tfVar": "enable_flow_logs",
           "valueType": "boolean",
-          "defaultValue": false,
+          "defaultValue": true,
           "file": "/Users/reibek/Code/DevOpsGroup/customers/[OP] OpenPrime/openprime-infra-templates/templates/terraform/aws/terraform.auto.tfvars",
           "line": 45,
           "displayName": "VPC Flow Logs",
@@ -303,7 +303,7 @@
           "valueType": "boolean",
           "type": "toggle",
           "defaultValue": false,
-          "displayName": "Enable baseline NetworkPolicies",
+          "displayName": "Enable baseline NetworkPolicies (needs Intra Subnets)",
           "sectionGated": true,
           "file": "/Users/reibek/Code/DevOpsGroup/customers/[OP] OpenPrime/openprime-infra-templates/templates/terraform/aws/network_policies.tf",
           "line": 1
@@ -339,12 +339,24 @@
           "path": "services.eks.enableClusterCreatorAdminPermissions",
           "tfVar": "enable_cluster_creator_admin_permissions",
           "valueType": "boolean",
-          "defaultValue": true,
+          "defaultValue": false,
           "file": "/Users/reibek/Code/DevOpsGroup/customers/[OP] OpenPrime/openprime-infra-templates/templates/terraform/aws/terraform.auto.tfvars",
           "line": 55,
           "displayName": "Cluster Creator Admin",
           "description": "Enable cluster creator admin permissions",
           "type": "toggle"
+        },
+        "adminPrincipalArns": {
+          "name": "adminPrincipalArns",
+          "path": "services.eks.adminPrincipalArns",
+          "tfVar": "eks_admin_principal_arns",
+          "valueType": "list",
+          "defaultValue": [],
+          "file": "templates/terraform/aws/terraform.auto.tfvars",
+          "line": 63,
+          "displayName": "Cluster Admin ARNs",
+          "description": "IAM role or user ARNs that get cluster-admin through EKS access entries (one per line)",
+          "type": "array"
         },
         "endpointPublicAccess": {
           "name": "endpointPublicAccess",
@@ -357,6 +369,18 @@
           "displayName": "Public Endpoint",
           "description": "Enable public access to cluster endpoint",
           "type": "toggle"
+        },
+        "endpointPublicAccessCidrs": {
+          "name": "endpointPublicAccessCidrs",
+          "path": "services.eks.endpointPublicAccessCidrs",
+          "tfVar": "endpoint_public_access_cidrs",
+          "valueType": "list",
+          "defaultValue": ["0.0.0.0/0"],
+          "file": "templates/terraform/aws/terraform.auto.tfvars",
+          "line": 65,
+          "displayName": "Public Endpoint CIDRs",
+          "description": "CIDR blocks allowed to reach the public API endpoint (one per line), 0.0.0.0/0 allows any",
+          "type": "array"
         },
         "authenticationMode": {
           "name": "authenticationMode",
@@ -1069,7 +1093,7 @@
           "path": "services.rds.deleteAutomatedBackups",
           "tfVar": "rds_delete_automated_backups",
           "valueType": "boolean",
-          "defaultValue": true,
+          "defaultValue": false,
           "file": "/Users/reibek/Code/DevOpsGroup/customers/[OP] OpenPrime/openprime-infra-templates/templates/terraform/aws/terraform.auto.tfvars",
           "line": 171,
           "displayName": "Delete Automated Backups",
@@ -1650,28 +1674,6 @@
           "description": "Create domain access policy",
           "type": "toggle"
         },
-        "ipAddressType": {
-          "name": "ipAddressType",
-          "path": "services.opensearch.ipAddressType",
-          "tfVar": "opensearch_ip_address_type",
-          "valueType": "string",
-          "defaultValue": "dualstack",
-          "file": "/Users/reibek/Code/DevOpsGroup/customers/[OP] OpenPrime/openprime-infra-templates/templates/terraform/aws/terraform.auto.tfvars",
-          "line": 247,
-          "displayName": "IP Address Type",
-          "description": "IP address type for the domain",
-          "type": "dropdown",
-          "options": [
-            {
-              "value": "ipv4",
-              "label": "IPv4 only"
-            },
-            {
-              "value": "dualstack",
-              "label": "IPv4 and IPv6 (Dual Stack)"
-            }
-          ]
-        },
         "allowExplicitIndex": {
           "name": "allowExplicitIndex",
           "path": "services.opensearch.allowExplicitIndex",
@@ -1787,20 +1789,6 @@
               "label": "r7g.large - 13.07GB (Latest Graviton)"
             }
           ]
-        },
-        "numCacheNodes": {
-          "name": "numCacheNodes",
-          "path": "services.elasticache.numCacheNodes",
-          "tfVar": "elasticache_num_cache_nodes",
-          "valueType": "number",
-          "defaultValue": 1,
-          "file": "/Users/reibek/Code/DevOpsGroup/customers/[OP] OpenPrime/openprime-infra-templates/templates/terraform/aws/terraform.auto.tfvars",
-          "line": 263,
-          "displayName": "Number of Cache Nodes",
-          "description": "Number of cache nodes in the cluster",
-          "type": "number",
-          "min": "1",
-          "max": "20"
         },
         "parameterGroupFamily": {
           "name": "parameterGroupFamily",
@@ -2410,7 +2398,7 @@
           "path": "services.sqs.createDeadLetterQueue",
           "tfVar": "sqs_create_dlq",
           "valueType": "boolean",
-          "defaultValue": false,
+          "defaultValue": true,
           "file": "/Users/reibek/Code/DevOpsGroup/customers/[OP] OpenPrime/openprime-infra-templates/templates/terraform/aws/terraform.auto.tfvars",
           "line": 369,
           "displayName": "Dead Letter Queue",
@@ -2504,7 +2492,7 @@
           "path": "services.sns.enableEncryption",
           "tfVar": "sns_enable_encryption",
           "valueType": "boolean",
-          "defaultValue": false,
+          "defaultValue": true,
           "file": "/Users/reibek/Code/DevOpsGroup/customers/[OP] OpenPrime/openprime-infra-templates/templates/terraform/aws/terraform.auto.tfvars",
           "line": 387,
           "displayName": "Enable Encryption",

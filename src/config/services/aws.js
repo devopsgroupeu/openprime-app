@@ -154,7 +154,7 @@ export const awsServices = {
         name: "enableFlowLogs",
         displayName: "VPC Flow Logs",
         description: "Enable flow logs for network traffic analysis",
-        defaultValue: false,
+        defaultValue: true,
         helpText:
           "Useful for security and network troubleshooting (additional cost)",
         section: FIELD_SECTIONS.MONITORING,
@@ -216,7 +216,15 @@ export const awsServices = {
         name: "enableClusterCreatorAdminPermissions",
         displayName: "Cluster Creator Admin",
         description: "Enable cluster creator admin permissions",
-        defaultValue: true,
+        defaultValue: false,
+      },
+      adminPrincipalArns: {
+        type: FIELD_TYPES.ARRAY,
+        name: "adminPrincipalArns",
+        displayName: "Cluster Admin ARNs",
+        description:
+          "IAM role or user ARNs that get cluster-admin through EKS access entries (one per line)",
+        defaultValue: [],
       },
       endpointPublicAccess: {
         type: FIELD_TYPES.TOGGLE,
@@ -224,6 +232,14 @@ export const awsServices = {
         displayName: "Public Endpoint",
         description: "Enable public access to cluster endpoint",
         defaultValue: true,
+      },
+      endpointPublicAccessCidrs: {
+        type: FIELD_TYPES.ARRAY,
+        name: "endpointPublicAccessCidrs",
+        displayName: "Public Endpoint CIDRs",
+        description:
+          "CIDR blocks allowed to reach the public API endpoint (one per line), 0.0.0.0/0 allows any",
+        defaultValue: ["0.0.0.0/0"],
       },
       authenticationMode: {
         type: FIELD_TYPES.DROPDOWN,
@@ -328,7 +344,7 @@ export const awsServices = {
       networkPolicyEnabled: {
         type: FIELD_TYPES.TOGGLE,
         name: "networkPolicyEnabled",
-        displayName: "Enable baseline NetworkPolicies",
+        displayName: "Enable baseline NetworkPolicies (needs Intra Subnets)",
         description:
           "Restrict ingress to the cert-manager, external-dns and monitoring namespaces. Off by default: it changes how traffic reaches your cluster and is best enabled once the cluster is running.",
         defaultValue: false,
@@ -614,7 +630,7 @@ export const awsServices = {
         name: "deleteAutomatedBackups",
         displayName: "Delete Automated Backups",
         description: "Delete backups when instance is deleted",
-        defaultValue: true,
+        defaultValue: false,
         section: FIELD_SECTIONS.BACKUP,
       },
     },
@@ -949,17 +965,6 @@ export const awsServices = {
         description: "Create domain access policy",
         defaultValue: true,
       },
-      ipAddressType: {
-        type: FIELD_TYPES.DROPDOWN,
-        name: "ipAddressType",
-        displayName: "IP Address Type",
-        description: "IP address type for the domain",
-        defaultValue: "dualstack",
-        options: [
-          { value: "ipv4", label: "IPv4 only" },
-          { value: "dualstack", label: "IPv4 and IPv6 (Dual Stack)" },
-        ],
-      },
       allowExplicitIndex: {
         type: FIELD_TYPES.TOGGLE,
         name: "allowExplicitIndex",
@@ -1262,17 +1267,6 @@ export const awsServices = {
           },
         ],
         helpText: "Graviton instances offer better price/performance",
-        section: FIELD_SECTIONS.COMPUTE,
-      },
-      numCacheNodes: {
-        type: FIELD_TYPES.NUMBER,
-        name: "numCacheNodes",
-        displayName: "Number of Cache Nodes",
-        description: "Number of cache nodes in the cluster",
-        defaultValue: 1,
-        min: 1,
-        max: 20,
-        helpText: "Use 2+ nodes for high availability",
         section: FIELD_SECTIONS.COMPUTE,
       },
       parameterGroupFamily: {
@@ -1618,7 +1612,7 @@ export const awsServices = {
         name: "createDeadLetterQueue",
         displayName: "Dead Letter Queue",
         description: "Capture failed messages for debugging",
-        defaultValue: false,
+        defaultValue: true,
         helpText: "On by default; turn off only for throwaway environments",
         section: FIELD_SECTIONS.ADVANCED,
       },
@@ -1696,7 +1690,7 @@ export const awsServices = {
         name: "enableEncryption",
         displayName: "Enable Encryption",
         description: "Encrypt messages at rest",
-        defaultValue: false,
+        defaultValue: true,
         helpText: "Recommended for sensitive notifications",
         section: FIELD_SECTIONS.SECURITY,
       },

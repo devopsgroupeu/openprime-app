@@ -27,9 +27,7 @@ describe("summaryOf", () => {
         instanceCount: 2,
       }),
     ).toBe("OpenSearch 2.19, m7g.medium.search, 2 instances");
-    expect(summary("elasticache", { engine: "valkey", numCacheNodes: 1 })).toBe(
-      "Valkey, 1 cache node",
-    );
+    expect(summary("elasticache", { engine: "valkey" })).toBe("Valkey");
   });
 
   it("skips switches and keeps versions short", () => {
